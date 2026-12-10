@@ -27,7 +27,6 @@ const SIN_MOVIMIENTO = window.matchMedia('(prefers-reduced-motion: reduce)').mat
 const fmtN = new Intl.NumberFormat('es-CL');
 const fmt1 = new Intl.NumberFormat('es-CL', { maximumFractionDigits: 1 });
 const DIAS = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
-const ORDEN_DIAS = [1, 2, 3, 4, 5, 6, 0];
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const fechaCorta = (iso) => `${iso.slice(8, 10)}-${iso.slice(5, 7)}`;
@@ -161,7 +160,7 @@ const pasa = (x) => (!filtro.contratista || x.c === filtro.contratista) && (!fil
 
 function agregar(lista) {
   const r = {
-    totes: 0, kg: 0, porDiaVar: {}, porVar: {}, porContr: {}, porHora: {}, calor: {}, porFecha: {},
+    totes: 0, kg: 0, porDiaVar: {}, porVar: {}, porContr: {}, porHora: {}, porFecha: {},
     trab: new Map(), trabDia: 0, diasCon: 0,
   };
   for (const d of lista) {
@@ -173,8 +172,6 @@ function agregar(lista) {
       r.porVar[x.v] = (r.porVar[x.v] || 0) + x.t;
       r.porContr[x.c] = (r.porContr[x.c] || 0) + x.t;
       r.porHora[x.h] = (r.porHora[x.h] || 0) + x.t;
-      const kc = `${diaSemana(d.fecha)}|${x.h}`;
-      r.calor[kc] = (r.calor[kc] || 0) + x.t;
     }
     for (const x of d.stats.trab.filter(pasa)) {
       if (x.n === SIN_ASIGNAR) continue;
@@ -201,7 +198,6 @@ function render() {
   renderContratista(a);
   renderTop(a);
   renderHora(a);
-  renderCalor(a);
   renderCalendario(a);
 }
 
@@ -420,35 +416,6 @@ function renderHora(a) {
         label: { formatter: `Tarifa horario desde ${ctx.config.horario.desde}`, color: TEXTO, position: 'insideEndTop' },
         data: [{ xAxis: desde }],
       } : undefined,
-    }],
-  }, { notMerge: true });
-}
-
-function renderCalor(a) {
-  const horas = [...new Set(Object.keys(a.calor).map((k) => k.split('|')[1]))].sort();
-  const datos = [];
-  let max = 0;
-  ORDEN_DIAS.forEach((d, y) => horas.forEach((h, x) => {
-    const v = a.calor[`${d}|${h}`] || 0;
-    max = Math.max(max, v);
-    datos.push([x, y, v || '-']);
-  }));
-  grafico('#g-calor').setOption({
-    ...ANIM,
-    grid: { left: 40, right: 12, top: 8, bottom: 56 },
-    tooltip: { ...TOOLTIP, formatter: (x) => `<b>${DIAS[ORDEN_DIAS[x.value[1]]]} ${horas[x.value[0]]}:00</b><br>${x.value[2] === '-' ? 0 : fmtN.format(x.value[2])} totes` },
-    xAxis: { type: 'category', data: horas.map((h) => `${h}h`), ...EJE, splitLine: { show: false } },
-    yAxis: { type: 'category', data: ORDEN_DIAS.map((d) => DIAS[d]), ...EJE, splitLine: { show: false } },
-    visualMap: {
-      min: 0, max: max || 1, calculable: false, orient: 'horizontal', left: 'center', bottom: 0,
-      itemWidth: 10, itemHeight: 120, textStyle: { color: SUAVE, fontSize: 10 }, inRange: { color: CEREZA },
-    },
-    series: [{
-      type: 'heatmap',
-      data: datos,
-      itemStyle: { borderColor: '#fff', borderWidth: 3, borderRadius: 6 },
-      emphasis: { itemStyle: { shadowBlur: 12, shadowColor: 'rgba(31,35,40,.3)' } },
-      animationDelay: (idx) => idx * 6,
     }],
   }, { notMerge: true });
 }
