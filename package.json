@@ -19,5 +19,6 @@
   "homepage": "https://github.com/MarinF-Lab/Consultas-Cerezos#readme",
   "dependencies": {
     "firebase": "^13.5.0"
-  }
+  },
+  "type": "module"
 }
