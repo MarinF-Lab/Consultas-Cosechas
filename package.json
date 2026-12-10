@@ -19,6 +19,7 @@
   },
   "homepage": "https://github.com/MarinF-Lab/Consultas-Cerezos#readme",
   "dependencies": {
+    "echarts": "^6.1.0",
     "firebase": "^13.5.0",
     "write-excel-file": "^4.1.10"
   },

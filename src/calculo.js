@@ -145,3 +145,27 @@ export function consolidarPeriodo(dias, config) {
     .map((a) => ({ ...a, sinTarifa: [...a.sinTarifa] }))
     .sort((a, b) => a.contratista.localeCompare(b.contratista) || a.trabajador.localeCompare(b.trabajador));
 }
+
+/**
+ * Estadísticas livianas de un día para el dashboard (se guardan en cargas/{fecha}).
+ *   cubo: [{c: contratista, v: variedad, h: "HH", t: totes, kg}]
+ *   trab: [{n: trabajador, c: contratista, r: rut, v: variedad, t: totes, kg}]
+ */
+export function calcularStats(registros) {
+  const cubo = new Map();
+  const trab = new Map();
+  const redondear = (x) => Math.round(x * 100) / 100;
+  for (const r of registros) {
+    const c = r.empleador || SIN_ASIGNAR;
+    const n = r.cosechero || SIN_ASIGNAR;
+    const h = (r.hora || '00').slice(0, 2);
+    const k1 = `${c}|${r.variedad}|${h}`;
+    const a = cubo.get(k1) || cubo.set(k1, { c, v: r.variedad, h, t: 0, kg: 0 }).get(k1);
+    a.t += r.cantidad; a.kg += r.pesoNeto || 0;
+    const k2 = `${n}|${c}|${r.rut}|${r.variedad}`;
+    const b = trab.get(k2) || trab.set(k2, { n, c, r: r.rut, v: r.variedad, t: 0, kg: 0 }).get(k2);
+    b.t += r.cantidad; b.kg += r.pesoNeto || 0;
+  }
+  const fin = (x) => ({ ...x, kg: redondear(x.kg) });
+  return { cubo: [...cubo.values()].map(fin), trab: [...trab.values()].map(fin) };
+}

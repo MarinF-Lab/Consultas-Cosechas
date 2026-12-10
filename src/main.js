@@ -45,6 +45,7 @@ document.querySelectorAll('.tab').forEach((btn) => {
     document.querySelectorAll('.tab').forEach((b) => b.classList.toggle('activo', b === btn));
     document.querySelectorAll('.panel').forEach((p) => { p.hidden = p.id !== `tab-${btn.dataset.tab}`; });
     if (btn.dataset.tab === 'carga') renderCargas();
+    if (btn.dataset.tab === 'dash') abrirDashboard();
     if (btn.dataset.tab === 'config') configLista?.then(renderConfig);
   });
 });
@@ -56,8 +57,23 @@ async function iniciarApp() {
   const fecha = cargas[0]?.fecha || new Date().toISOString().slice(0, 10);
   $('#f-desde').value = fecha;
   $('#f-hasta').value = fecha;
+  abrirDashboard();
   if (cargas.length) await consultar();
   else $('#pago-aviso').textContent = 'Aún no hay días cargados. Ve a "Cargar archivo".';
+}
+
+// ---------- Dashboard (se carga bajo demanda) ----------
+let dashboard = null;
+async function abrirDashboard() {
+  try {
+    dashboard ||= await import('./dashboard.js');
+    await configLista;
+    await dashboard.iniciarDashboard({ config });
+    dashboard.redimensionar();
+  } catch (err) {
+    console.error(err);
+    $('#d-estado').textContent = `Error en el dashboard: ${err.message}`;
+  }
 }
 
 // ---------- Pago por trabajador ----------

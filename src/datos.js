@@ -14,7 +14,7 @@ import {
   documentId, writeBatch, serverTimestamp,
 } from 'firebase/firestore';
 import { db } from './firebase.js';
-import { resumirDia } from './calculo.js';
+import { resumirDia, calcularStats } from './calculo.js';
 
 const TAM_LOTE = 500;
 const MAX_OPS_BATCH = 450;
@@ -107,7 +107,7 @@ export async function guardarDia(fecha, registros, nombreArchivo) {
   };
   const batch = writeBatch(db);
   batch.set(refDia, { ...metaDia, resumen });
-  batch.set(doc(db, 'cargas', fecha), metaDia);
+  batch.set(doc(db, 'cargas', fecha), { ...metaDia, stats: calcularStats(todos) });
   lotes.forEach((filas, n) => batch.set(doc(db, 'dias', fecha, 'lotes', idLote(n)), { filas }));
   for (let n = lotes.length; n < (meta?.lotes || 0); n++) batch.delete(doc(db, 'dias', fecha, 'lotes', idLote(n)));
   await batch.commit();
@@ -151,6 +151,24 @@ export async function leerDias(desde, hasta) {
   );
   const snap = await getDocs(q);
   return snap.docs.map((d) => d.data()).sort((a, b) => a.fecha.localeCompare(b.fecha));
+}
+
+/**
+ * Datos del dashboard: metadatos + estadísticas de los días en el rango.
+ * Si un día se cargó con una versión anterior (sin stats), se calculan desde
+ * el detalle y se guardan para la próxima vez.
+ */
+export async function leerStats(desde, hasta) {
+  const filtros = [];
+  if (desde) filtros.push(where('fecha', '>=', desde));
+  if (hasta) filtros.push(where('fecha', '<=', hasta));
+  const snap = await getDocs(query(collection(db, 'cargas'), ...filtros));
+  const dias = snap.docs.map((d) => d.data());
+  for (const d of dias.filter((x) => !x.stats)) {
+    d.stats = calcularStats(await leerDetalle(d.fecha));
+    await setDoc(doc(db, 'cargas', d.fecha), { stats: d.stats }, { merge: true });
+  }
+  return dias.sort((a, b) => a.fecha.localeCompare(b.fecha));
 }
 
 /** Últimos días cargados (metadatos livianos, sin resumen). */

@@ -23,7 +23,8 @@
     <header class="barra">
       <strong>Consultas Cerezos</strong>
       <nav>
-        <button class="tab activo" data-tab="pago">Pago por trabajador</button>
+        <button class="tab activo" data-tab="dash">Dashboard</button>
+        <button class="tab" data-tab="pago">Pago por trabajador</button>
         <button class="tab" data-tab="carga">Cargar archivo</button>
         <button class="tab" data-tab="config">Configuración</button>
       </nav>
@@ -31,8 +32,37 @@
     </header>
 
     <main>
+      <!-- Dashboard -->
+      <section id="tab-dash" class="panel dash">
+        <form id="d-filtros" class="filtros tarjeta">
+          <label>Desde <input type="date" id="d-desde" required /></label>
+          <label>Hasta <input type="date" id="d-hasta" required /></label>
+          <button type="submit">Aplicar</button>
+          <div class="rapidos">
+            <button type="button" class="secundario" data-rango="ultimo">Último día</button>
+            <button type="button" class="secundario" data-rango="7">7 días</button>
+            <button type="button" class="secundario" data-rango="30">30 días</button>
+            <button type="button" class="secundario" data-rango="temporada">Temporada</button>
+          </div>
+          <label>Contratista <select id="d-contratista"><option value="">Todos</option></select></label>
+          <label>Variedad <select id="d-variedad"><option value="">Todos</option></select></label>
+          <div id="d-chips" class="chips"></div>
+        </form>
+        <p id="d-estado" class="aviso"></p>
+        <div id="d-kpis" class="d-hero"></div>
+        <div class="d-grid">
+          <article class="d-card ancho"><h3>Totes por día y variedad</h3><div id="g-dias" class="g g-alto"></div></article>
+          <article class="d-card"><h3>Reparto por variedad <small>clic para filtrar</small></h3><div id="g-variedad" class="g"></div></article>
+          <article class="d-card"><h3>Totes por contratista <small>clic para filtrar</small></h3><div id="g-contratista" class="g"></div></article>
+          <article class="d-card"><h3>Top 15 trabajadores</h3><div id="g-top" class="g g-alto"></div></article>
+          <article class="d-card"><h3>Día de la semana × hora</h3><div id="g-calor" class="g g-alto"></div></article>
+          <article class="d-card ancho"><h3>Ritmo de cosecha por hora</h3><div id="g-hora" class="g"></div></article>
+          <article class="d-card ancho"><h3>Calendario de la temporada</h3><div id="g-calendario" class="g"></div></article>
+        </div>
+      </section>
+
       <!-- Pago por trabajador -->
-      <section id="tab-pago" class="panel">
+      <section id="tab-pago" class="panel" hidden>
         <form id="form-consulta" class="filtros tarjeta">
           <label>Desde <input type="date" id="f-desde" required /></label>
           <label>Hasta <input type="date" id="f-hasta" required /></label>
