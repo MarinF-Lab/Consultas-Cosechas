@@ -1,16 +1,21 @@
 import { iniciarSesion, cerrarSesion, alCambiarSesion } from './sesion.js';
 import { parsearArchivoSGA } from './parser.js';
-import { agruparPorFecha, calcularPagoDia, consolidarPeriodo, SIN_ASIGNAR } from './calculo.js';
-import { leerConfig, guardarConfig, guardarDia, eliminarDia, leerDias, listarCargas } from './datos.js';
+import { agruparPorFecha, calcularPagoDia, consolidarPeriodo, esFestivo, SIN_ASIGNAR } from './calculo.js';
+import {
+  leerConfig, guardarConfig, guardarVariedades, guardarDia, eliminarDias, fechasCargadas, leerDias, listarCargas,
+} from './datos.js';
 
 const $ = (sel) => document.querySelector(sel);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const fmtN = new Intl.NumberFormat('es-CL');
 const fmt$ = (n) => `$${fmtN.format(Math.round(n))}`;
 const fmtFecha = (iso) => iso.split('-').reverse().join('-');
+const DIAS_SEMANA = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'];
+const diaSemana = (iso) => DIAS_SEMANA[new Date(`${iso}T12:00:00`).getDay()];
 
-let config = { variedades: [], pisos: {} };
-let ultimoResultado = null; // { filas, variedades, desde, hasta, porDia }
+let config = { variedades: [], horario: { desde: '' }, feriados: [], pisos: {} };
+let configLista = null; // promesa: la configuración ya se leyó de Firestore
+let ultimoResultado = null; // { filas, variedades, desde, hasta, porDia, diasCargados }
 
 // ---------- Sesión ----------
 alCambiarSesion(async (usuario) => {
@@ -40,12 +45,13 @@ document.querySelectorAll('.tab').forEach((btn) => {
     document.querySelectorAll('.tab').forEach((b) => b.classList.toggle('activo', b === btn));
     document.querySelectorAll('.panel').forEach((p) => { p.hidden = p.id !== `tab-${btn.dataset.tab}`; });
     if (btn.dataset.tab === 'carga') renderCargas();
-    if (btn.dataset.tab === 'config') renderConfig();
+    if (btn.dataset.tab === 'config') configLista?.then(renderConfig);
   });
 });
 
 async function iniciarApp() {
-  config = await leerConfig();
+  configLista = leerConfig().then((c) => { config = c; });
+  await configLista;
   const cargas = await listarCargas(1);
   const fecha = cargas[0]?.fecha || new Date().toISOString().slice(0, 10);
   $('#f-desde').value = fecha;
@@ -93,20 +99,38 @@ function filasFiltradas() {
     (!buscar || f.trabajador.toLowerCase().includes(buscar) || (f.rut || '').toLowerCase().includes(buscar)));
 }
 
+// Columnas de la tabla de pago (pantalla y Excel).
+function columnasPago(variedades, porDia) {
+  return [
+    ...(porDia ? [{ t: 'Fecha', v: (f) => `${fmtFecha(f.fecha)} ${diaSemana(f.fecha)}`, x: (f) => fmtFecha(f.fecha) }] : []),
+    { t: 'Contratista', v: (f) => f.contratista },
+    { t: 'Trabajador', v: (f) => f.trabajador },
+    { t: 'RUT', v: (f) => f.rut },
+    ...variedades.map((v) => ({ t: `Totes ${v}`, n: true, v: (f) => f.totes[v] || 0 })),
+    { t: 'Totes', n: true, v: (f) => f.totalTotes },
+    { t: 'T. normal', n: true, v: (f) => f.porTipo.normal },
+    { t: 'T. horario', n: true, v: (f) => f.porTipo.horario },
+    { t: 'T. festivo', n: true, v: (f) => f.porTipo.festivo },
+    { t: 'Pago totes', n: true, $: true, v: (f) => f.pagoTotes },
+    { t: 'Ajuste piso', n: true, $: true, v: (f) => f.ajustePiso },
+    { t: 'Pago total', n: true, $: true, v: (f) => f.pagoTotal },
+    ...(porDia
+      ? [{ t: 'Piso aplicado', v: (f) => (f.aplicaPiso ? 'Sí' : 'No') }]
+      : [{ t: 'Días', n: true, v: (f) => f.diasTrabajados }, { t: 'Días c/piso', n: true, v: (f) => f.diasConPiso }]),
+  ];
+}
+
 function renderPago() {
   const { variedades, porDia, diasCargados, desde, hasta } = ultimoResultado;
   const filas = filasFiltradas();
-  const tot = filas.reduce((a, f) => {
-    a.totes += f.totalTotes; a.pagoTotes += f.pagoTotes; a.ajuste += f.ajustePiso; a.pago += f.pagoTotal;
-    for (const v of variedades) a.porVar[v] = (a.porVar[v] || 0) + (f.totes[v] || 0);
-    return a;
-  }, { totes: 0, pagoTotes: 0, ajuste: 0, pago: 0, porVar: {} });
+  const cols = columnasPago(variedades, porDia);
+  const suma = (fn) => filas.reduce((s, f) => s + fn(f), 0);
   const trabajadores = new Set(filas.filter((f) => f.trabajador !== SIN_ASIGNAR).map((f) => `${f.contratista}|${f.trabajador}|${f.rut}`)).size;
 
   $('#kpis').innerHTML = [
-    ['Total totes', fmtN.format(tot.totes)],
-    ['Total a pagar', fmt$(tot.pago)],
-    ['Ajuste por piso', fmt$(tot.ajuste)],
+    ['Total totes', fmtN.format(suma((f) => f.totalTotes))],
+    ['Total a pagar', fmt$(suma((f) => f.pagoTotal))],
+    ['Ajuste por piso', fmt$(suma((f) => f.ajustePiso))],
     ['Trabajadores', fmtN.format(trabajadores)],
     ['Días cargados', fmtN.format(diasCargados.length)],
   ].map(([t, v]) => `<div class="kpi"><span>${t}</span><b>${v}</b></div>`).join('');
@@ -117,68 +141,53 @@ function renderPago() {
   if (sinTarifa.length) avisos.push(`⚠ Variedades sin tarifa configurada: ${sinTarifa.join(', ')} (tarifa $0). Complétalas en Configuración.`);
   const sinAsignar = filas.filter((f) => f.trabajador === SIN_ASIGNAR).reduce((s, f) => s + f.totalTotes, 0);
   if (sinAsignar) avisos.push(`⚠ ${sinAsignar} totes sin trabajador asignado (marcados en amarillo).`);
+  const festivos = diasCargados.filter((d) => esFestivoUI(d));
+  if (festivos.length) avisos.push(`Días festivos en el periodo: ${festivos.map((d) => `${fmtFecha(d)} (${diaSemana(d)})`).join(', ')}.`);
   $('#pago-aviso').textContent = avisos.join('  ');
 
-  const cab = [
-    ...(porDia ? ['Fecha'] : []), 'Contratista', 'Trabajador', 'RUT',
-    ...variedades.map((v) => `Totes ${v}`), 'Totes', 'Pago totes', 'Ajuste piso', 'Pago total',
-    porDia ? 'Piso' : 'Días',
-  ];
-  const numDesde = (porDia ? 1 : 0) + 3;
-  const th = cab.map((c, i) => `<th class="${i >= numDesde ? 'num' : ''}">${esc(c)}</th>`).join('');
-
-  const cuerpo = filas.map((f) => {
-    const extra = porDia
-      ? (f.aplicaPiso ? `<span class="etiqueta">Piso ${fmt$(f.piso)}</span>` : (f.piso ? fmt$(f.piso) : '—'))
-      : `${f.diasTrabajados}${f.diasConPiso ? ` <span class="etiqueta">${f.diasConPiso} c/piso</span>` : ''}`;
-    return `<tr class="${f.trabajador === SIN_ASIGNAR ? 'sin-asignar' : ''}">
-      ${porDia ? `<td>${fmtFecha(f.fecha)}</td>` : ''}
-      <td>${esc(f.contratista)}</td><td>${esc(f.trabajador)}</td><td>${esc(f.rut)}</td>
-      ${variedades.map((v) => `<td class="num">${f.totes[v] ? fmtN.format(f.totes[v]) : ''}</td>`).join('')}
-      <td class="num">${fmtN.format(f.totalTotes)}</td>
-      <td class="num">${fmt$(f.pagoTotes)}</td>
-      <td class="num">${f.ajustePiso ? fmt$(f.ajustePiso) : ''}</td>
-      <td class="num"><b>${fmt$(f.pagoTotal)}</b></td>
-      <td class="num">${extra}</td></tr>`;
-  }).join('');
-
-  const pie = filas.length ? `<tr class="total">
-      <td colspan="${numDesde}">Total</td>
-      ${variedades.map((v) => `<td class="num">${fmtN.format(tot.porVar[v] || 0)}</td>`).join('')}
-      <td class="num">${fmtN.format(tot.totes)}</td><td class="num">${fmt$(tot.pagoTotes)}</td>
-      <td class="num">${fmt$(tot.ajuste)}</td><td class="num">${fmt$(tot.pago)}</td><td></td></tr>` : '';
+  const celda = (c, f) => {
+    const val = c.v(f);
+    if (c.$) return c.t === 'Ajuste piso' && !val ? '' : (c.t === 'Pago total' ? `<b>${fmt$(val)}</b>` : fmt$(val));
+    if (c.n) return val ? fmtN.format(val) : '';
+    return esc(val);
+  };
+  const th = cols.map((c) => `<th class="${c.n ? 'num' : ''}">${esc(c.t)}</th>`).join('');
+  const cuerpo = filas.map((f) => `<tr class="${f.trabajador === SIN_ASIGNAR ? 'sin-asignar' : ''}">${
+    cols.map((c) => `<td class="${c.n ? 'num' : ''}">${celda(c, f)}</td>`).join('')}</tr>`).join('');
+  const primeraNum = cols.findIndex((c) => c.n);
+  const pie = filas.length ? `<tr class="total"><td colspan="${primeraNum}">Total</td>${
+    cols.slice(primeraNum).map((c) => {
+      if (['Días', 'Días c/piso', 'Piso aplicado'].includes(c.t)) return '<td></td>';
+      const s = suma(c.v);
+      return `<td class="num">${c.$ ? fmt$(s) : fmtN.format(s)}</td>`;
+    }).join('')}</tr>` : '';
 
   $('#tabla-pago').innerHTML = `<thead><tr>${th}</tr></thead><tbody>${cuerpo}${pie}</tbody>`;
   $('#btn-exportar').disabled = !filas.length;
 }
 
+const esFestivoUI = (fecha) => esFestivo(fecha, config);
+
 $('#btn-exportar').addEventListener('click', async () => {
   const { variedades, porDia, desde, hasta } = ultimoResultado;
   const filas = filasFiltradas();
+  const cols = columnasPago(variedades, porDia);
   const negrita = (value) => ({ value, fontWeight: 'bold' });
-  const cab = [
-    ...(porDia ? ['Fecha'] : []), 'Contratista', 'Trabajador', 'RUT',
-    ...variedades.map((v) => `Totes ${v}`), 'Totes', 'Pago totes', 'Ajuste piso', 'Pago total',
-    porDia ? 'Piso aplicado' : 'Días trabajados', ...(porDia ? [] : ['Días con piso']),
-  ];
-  const datos = filas.map((f) => [
-    ...(porDia ? [fmtFecha(f.fecha)] : []), f.contratista, f.trabajador, f.rut,
-    ...variedades.map((v) => f.totes[v] || 0), f.totalTotes, f.pagoTotes, f.ajustePiso, f.pagoTotal,
-    ...(porDia ? [f.aplicaPiso ? 'Sí' : 'No'] : [f.diasTrabajados, f.diasConPiso]),
-  ]);
   const suma = (k) => filas.reduce((s, f) => s + f[k], 0);
   const hoja = [
     [negrita('PAGO DE COSECHA POR TRABAJADOR')],
     ['Periodo', `${fmtFecha(desde)} a ${fmtFecha(hasta)}`],
     ['Contratista', $('#f-contratista').value || 'Todos'],
     ['Total totes', suma('totalTotes'), 'Total a pagar', suma('pagoTotal')],
+    ['Tarifa horario desde', config.horario?.desde || '—'],
+    ...config.variedades.map((v) => [`Tarifas ${v.nombre}`, `Normal ${v.tarifa || 0}`, `Horario ${v.tarifaHorario || '—'}`, `Festivo ${v.tarifaFestivo || '—'}`]),
     [],
-    cab.map(negrita),
-    ...datos,
+    cols.map((c) => negrita(c.t)),
+    ...filas.map((f) => cols.map((c) => (c.x ? c.x(f) : c.v(f)))),
   ];
   const { default: writeExcelFile } = await import('write-excel-file/browser');
   const nombre = `pago_trabajadores_${desde}${desde !== hasta ? `_${hasta}` : ''}.xlsx`;
-  await writeExcelFile(hoja, { columns: cab.map((c, i) => ({ width: i < 3 + (porDia ? 1 : 0) ? 28 : 14 })) }).toFile(nombre);
+  await writeExcelFile(hoja, { columns: cols.map((c) => ({ width: c.n ? 12 : 26 })) }).toFile(nombre);
 });
 
 // ---------- Carga de archivos ----------
@@ -201,11 +210,14 @@ async function procesarArchivos(archivos) {
       if (!registros.length) throw new Error('No se encontraron registros.');
       const porFecha = agruparPorFecha(registros);
 
-      if (registrarVariedades(registros)) await guardarConfig(config);
+      config = await leerConfig(); // siempre la versión guardada, para no pisar tarifas
+      if (registrarVariedades(registros)) await guardarVariedades(config.variedades);
 
       for (const [fecha, regs] of porFecha) {
-        const { reemplazado } = await guardarDia(fecha, regs, archivo.name);
-        log(`✅ <b>${esc(archivo.name)}</b> → ${fmtFecha(fecha)}: ${fmtN.format(regs.length)} registros ${reemplazado ? '(reemplazó la carga anterior)' : ''}`);
+        const r = await guardarDia(fecha, regs, archivo.name);
+        log(`✅ <b>${esc(archivo.name)}</b> → ${fmtFecha(fecha)}: ` +
+          `<b>${fmtN.format(r.nuevos)}</b> nuevos, <b>${fmtN.format(r.actualizados)}</b> actualizados, ` +
+          `${fmtN.format(r.sinCambios)} repetidos sin cambios. Total del día: ${fmtN.format(r.total)} registros.`);
       }
       if (errores.length) log(`⚠ ${errores.length} filas omitidas: ${esc(errores.slice(0, 3).join('; '))}${errores.length > 3 ? '…' : ''}`);
       log(`<span class="aviso">Procesado en ${((performance.now() - t0) / 1000).toFixed(1)} s</span>`);
@@ -223,10 +235,10 @@ function registrarVariedades(registros) {
   for (const r of registros) {
     let v = config.variedades.find((x) => x.nombre === r.variedad);
     if (!v) {
-      v = { nombre: r.variedad, tarifa: 0, cuarteles: [] };
+      v = { nombre: r.variedad, tarifa: 0, tarifaHorario: 0, tarifaFestivo: 0, cuarteles: [] };
       config.variedades.push(v);
       cambio = true;
-      log(`ℹ Nueva variedad detectada: <b>${esc(r.variedad)}</b>. Configura su tarifa.`);
+      log(`ℹ Nueva variedad detectada: <b>${esc(r.variedad)}</b>. Configura sus tarifas.`);
     }
     if (r.cuartel && !v.cuarteles.includes(r.cuartel)) {
       v.cuarteles.push(r.cuartel);
@@ -239,71 +251,132 @@ function registrarVariedades(registros) {
 
 async function renderCargas() {
   const cargas = await listarCargas();
-  $('#tabla-cargas').innerHTML = `<thead><tr><th>Fecha</th><th class="num">Registros</th><th class="num">Totes</th>
-    <th class="num">Trabajadores</th><th>Archivo</th><th>Cargado</th><th></th></tr></thead><tbody>${
-    cargas.map((c) => `<tr><td>${fmtFecha(c.fecha)}</td><td class="num">${fmtN.format(c.registros)}</td>
+  $('#tabla-cargas').innerHTML = `<thead><tr><th><input type="checkbox" id="sel-todos" title="Seleccionar todos" /></th>
+    <th>Fecha</th><th class="num">Registros</th><th class="num">Totes</th>
+    <th class="num">Trabajadores</th><th>Archivos</th><th>Última carga</th></tr></thead><tbody>${
+    cargas.map((c) => `<tr><td><input type="checkbox" class="sel-dia" value="${esc(c.fecha)}" /></td>
+      <td>${fmtFecha(c.fecha)} ${diaSemana(c.fecha)}${esFestivoUI(c.fecha) ? ' <span class="etiqueta festivo">festivo</span>' : ''}</td>
+      <td class="num">${fmtN.format(c.registros)}</td>
       <td class="num">${fmtN.format(c.totes || 0)}</td><td class="num">${c.trabajadores}</td>
-      <td>${esc(c.archivo)}</td><td>${c.cargadoEn?.toDate?.().toLocaleString('es-CL') || ''}</td>
-      <td><button class="peligro" data-borrar="${esc(c.fecha)}">Eliminar</button></td></tr>`).join('')
+      <td>${c.archivos.map(esc).join('<br>')}</td><td>${c.cargadoEn?.toDate?.().toLocaleString('es-CL') || ''}</td></tr>`).join('')
     || '<tr><td colspan="7">Sin cargas.</td></tr>'}</tbody>`;
+  actualizarSeleccion();
 }
 
-$('#tabla-cargas').addEventListener('click', async (e) => {
-  const fecha = e.target.dataset?.borrar;
-  if (!fecha || !confirm(`¿Eliminar todos los datos del ${fmtFecha(fecha)}?`)) return;
-  await eliminarDia(fecha);
-  renderCargas();
+function seleccionadas() {
+  return [...document.querySelectorAll('.sel-dia:checked')].map((c) => c.value);
+}
+function actualizarSeleccion() {
+  const n = seleccionadas().length;
+  $('#btn-borrar-sel').disabled = !n;
+  $('#btn-borrar-sel').textContent = n ? `Eliminar seleccionados (${n})` : 'Eliminar seleccionados';
+}
+$('#tabla-cargas').addEventListener('change', (e) => {
+  if (e.target.id === 'sel-todos') document.querySelectorAll('.sel-dia').forEach((c) => { c.checked = e.target.checked; });
+  actualizarSeleccion();
+});
+
+async function borrar(fechas, descripcion) {
+  if (!fechas.length) { $('#borrar-estado').textContent = 'No hay días para eliminar.'; return; }
+  $('#borrar-estado').textContent = 'Eliminando…';
+  try {
+    await eliminarDias(fechas);
+    $('#borrar-estado').textContent = `✅ Eliminados ${fechas.length} día(s) ${descripcion}.`;
+  } catch (err) {
+    $('#borrar-estado').textContent = `❌ ${err.message}`;
+  }
+  await renderCargas();
+  if (ultimoResultado) consultar();
+}
+
+$('#btn-borrar-sel').addEventListener('click', () => {
+  const fechas = seleccionadas();
+  if (confirm(`¿Eliminar ${fechas.length} día(s)?\n${fechas.map(fmtFecha).join(', ')}`)) borrar(fechas, 'seleccionados');
+});
+$('#btn-borrar-rango').addEventListener('click', async () => {
+  const desde = $('#b-desde').value;
+  const hasta = $('#b-hasta').value;
+  if (!desde || !hasta || desde > hasta) { $('#borrar-estado').textContent = 'Indica un rango válido (desde ≤ hasta).'; return; }
+  const fechas = await fechasCargadas(desde, hasta);
+  if (!fechas.length) { $('#borrar-estado').textContent = 'No hay días cargados en ese rango.'; return; }
+  if (confirm(`¿Eliminar ${fechas.length} día(s) entre ${fmtFecha(desde)} y ${fmtFecha(hasta)}?`)) {
+    borrar(fechas, `entre ${fmtFecha(desde)} y ${fmtFecha(hasta)}`);
+  }
+});
+$('#btn-borrar-todo').addEventListener('click', async () => {
+  const fechas = await fechasCargadas();
+  if (!fechas.length) { $('#borrar-estado').textContent = 'No hay días cargados.'; return; }
+  const resp = prompt(`Se eliminarán TODOS los datos cargados (${fechas.length} días). La configuración de tarifas, feriados y pisos se mantiene.\n\nEscribe ELIMINAR para confirmar:`);
+  if (resp === 'ELIMINAR') borrar(fechas, '(todos)');
+  else if (resp !== null) $('#borrar-estado').textContent = 'Cancelado: no escribiste ELIMINAR.';
 });
 
 // ---------- Configuración ----------
+const inputNum = (k, val) => `<input data-k="${k}" type="number" min="0" step="1" value="${val ? esc(val) : ''}" />`;
+const btnQuitar = '<button type="button" class="peligro" data-quitar>Quitar</button>';
+
 function renderConfig() {
-  $('#tabla-variedades').innerHTML = `<thead><tr><th>Variedad</th><th>Tarifa por tote ($)</th><th>Cuarteles (separados por coma)</th><th></th></tr></thead><tbody>${
-    config.variedades.map((v, i) => `<tr data-i="${i}">
+  $('#cfg-horario').value = config.horario?.desde || '';
+  $('#tabla-variedades').innerHTML = `<thead><tr><th>Variedad</th><th>Tarifa normal ($)</th><th>Tarifa horario ($)</th>
+    <th>Tarifa domingo/feriado ($)</th><th>Cuarteles (separados por coma)</th><th></th></tr></thead><tbody>${
+    config.variedades.map((v) => `<tr>
       <td><input data-k="nombre" value="${esc(v.nombre)}" /></td>
-      <td><input data-k="tarifa" type="number" min="0" step="1" value="${esc(v.tarifa)}" /></td>
-      <td><input data-k="cuarteles" value="${esc(v.cuarteles.join(', '))}" /></td>
-      <td><button class="peligro" data-quitar-var="${i}">Quitar</button></td></tr>`).join('')}</tbody>`;
+      <td>${inputNum('tarifa', v.tarifa)}</td>
+      <td>${inputNum('tarifaHorario', v.tarifaHorario)}</td>
+      <td>${inputNum('tarifaFestivo', v.tarifaFestivo)}</td>
+      <td><input data-k="cuarteles" value="${esc((v.cuarteles || []).join(', '))}" /></td>
+      <td>${btnQuitar}</td></tr>`).join('')}</tbody>`;
+
+  $('#tabla-feriados').innerHTML = `<thead><tr><th>Fecha</th><th></th></tr></thead><tbody>${
+    [...(config.feriados || [])].sort().map((f) => `<tr>
+      <td><input data-k="fecha" type="date" value="${esc(f)}" /></td><td>${btnQuitar}</td></tr>`).join('')}</tbody>`;
 
   const pisos = Object.entries(config.pisos).sort(([a], [b]) => b.localeCompare(a));
   $('#tabla-pisos').innerHTML = `<thead><tr><th>Fecha</th><th>Piso ($)</th><th></th></tr></thead><tbody>${
     pisos.map(([f, m]) => `<tr>
       <td><input data-k="fecha" type="date" value="${esc(f)}" /></td>
-      <td><input data-k="monto" type="number" min="0" step="1" value="${esc(m)}" /></td>
-      <td><button class="peligro" data-quitar-piso>Quitar</button></td></tr>`).join('')}</tbody>`;
+      <td>${inputNum('monto', m)}</td><td>${btnQuitar}</td></tr>`).join('')}</tbody>`;
   $('#config-estado').textContent = '';
 }
 
 function leerFormularioConfig() {
+  const val = (tr, k) => tr.querySelector(`[data-k=${k}]`).value;
   const variedades = [...$('#tabla-variedades').querySelectorAll('tbody tr')].map((tr) => ({
-    nombre: tr.querySelector('[data-k=nombre]').value.trim(),
-    tarifa: Number(tr.querySelector('[data-k=tarifa]').value) || 0,
-    cuarteles: tr.querySelector('[data-k=cuarteles]').value.split(',').map((s) => s.trim()).filter(Boolean),
+    nombre: val(tr, 'nombre').trim(),
+    tarifa: Number(val(tr, 'tarifa')) || 0,
+    tarifaHorario: Number(val(tr, 'tarifaHorario')) || 0,
+    tarifaFestivo: Number(val(tr, 'tarifaFestivo')) || 0,
+    cuarteles: val(tr, 'cuarteles').split(',').map((s) => s.trim()).filter(Boolean),
   })).filter((v) => v.nombre);
+  const feriados = [...new Set([...$('#tabla-feriados').querySelectorAll('tbody tr')].map((tr) => val(tr, 'fecha')).filter(Boolean))].sort();
   const pisos = {};
   $('#tabla-pisos').querySelectorAll('tbody tr').forEach((tr) => {
-    const f = tr.querySelector('[data-k=fecha]').value;
-    const m = Number(tr.querySelector('[data-k=monto]').value) || 0;
+    const f = val(tr, 'fecha');
+    const m = Number(val(tr, 'monto')) || 0;
     if (f && m > 0) pisos[f] = m;
   });
-  return { variedades, pisos };
+  return { variedades, horario: { desde: $('#cfg-horario').value || '' }, feriados, pisos };
 }
 
 $('#btn-add-variedad').addEventListener('click', () => {
-  config = leerFormularioConfig();
-  config.variedades.push({ nombre: '', tarifa: 0, cuarteles: [] });
-  renderConfig();
+  $('#tabla-variedades tbody').insertAdjacentHTML('beforeend', `<tr>
+    <td><input data-k="nombre" /></td><td>${inputNum('tarifa')}</td><td>${inputNum('tarifaHorario')}</td>
+    <td>${inputNum('tarifaFestivo')}</td><td><input data-k="cuarteles" /></td><td>${btnQuitar}</td></tr>`);
+});
+$('#btn-add-feriado').addEventListener('click', () => {
+  $('#tabla-feriados tbody').insertAdjacentHTML('afterbegin', `<tr>
+    <td><input data-k="fecha" type="date" /></td><td>${btnQuitar}</td></tr>`);
 });
 $('#btn-add-piso').addEventListener('click', () => {
-  config = leerFormularioConfig();
   $('#tabla-pisos tbody').insertAdjacentHTML('afterbegin', `<tr>
     <td><input data-k="fecha" type="date" value="${esc($('#f-hasta').value)}" /></td>
-    <td><input data-k="monto" type="number" min="0" step="1" /></td>
-    <td><button class="peligro" data-quitar-piso>Quitar</button></td></tr>`);
+    <td>${inputNum('monto')}</td><td>${btnQuitar}</td></tr>`);
 });
 $('#tab-config').addEventListener('click', (e) => {
-  if (e.target.dataset.quitarVar !== undefined || e.target.hasAttribute('data-quitar-piso')) e.target.closest('tr').remove();
+  if (e.target.hasAttribute('data-quitar')) e.target.closest('tr').remove();
 });
 $('#btn-guardar-config').addEventListener('click', async () => {
+  if (!$('#tabla-variedades tbody')) return; // la configuración aún no se ha mostrado
   try {
     config = leerFormularioConfig();
     await guardarConfig(config);

@@ -1,23 +1,32 @@
 // Agregación de registros y cálculo de pago.
 
 export const SIN_ASIGNAR = '(Sin asignar)';
+export const TIPOS_TARIFA = ['normal', 'horario', 'festivo'];
+
+const claveTrabajador = (f) => `${f.contratista}|${f.trabajador}|${f.rut}`;
 
 /**
- * Agrupa los registros de UN día por contratista + trabajador,
- * sumando totes por variedad.
+ * Agrupa los registros de UN día por contratista + trabajador.
+ * totes = { variedad: { "HHMM": cantidad } } para poder aplicar la tarifa
+ * por horario al consultar, aunque cambie la hora configurada.
  */
 export function resumirDia(registros) {
   const mapa = new Map();
   for (const r of registros) {
-    const contratista = r.empleador || SIN_ASIGNAR;
-    const trabajador = r.cosechero || SIN_ASIGNAR;
-    const clave = `${contratista}|${trabajador}|${r.rut}`;
+    const fila0 = {
+      contratista: r.empleador || SIN_ASIGNAR,
+      trabajador: r.cosechero || SIN_ASIGNAR,
+      rut: r.rut,
+    };
+    const clave = claveTrabajador(fila0);
     let fila = mapa.get(clave);
     if (!fila) {
-      fila = { contratista, trabajador, rut: r.rut, totes: {} };
+      fila = { ...fila0, totes: {} };
       mapa.set(clave, fila);
     }
-    fila.totes[r.variedad] = (fila.totes[r.variedad] || 0) + r.cantidad;
+    const hhmm = (r.hora || '00:00').slice(0, 5).replace(':', '');
+    const porHora = (fila.totes[r.variedad] ||= {});
+    porHora[hhmm] = (porHora[hhmm] || 0) + r.cantidad;
   }
   return [...mapa.values()].sort(
     (a, b) => a.contratista.localeCompare(b.contratista) || a.trabajador.localeCompare(b.trabajador),
@@ -33,37 +42,71 @@ export function agruparPorFecha(registros) {
   return porFecha;
 }
 
+/** true si la fecha (YYYY-MM-DD) es domingo o está en la lista de feriados. */
+export function esFestivo(fecha, config) {
+  const domingo = new Date(`${fecha}T12:00:00`).getDay() === 0;
+  return domingo || (config.feriados || []).includes(fecha);
+}
+
+/**
+ * Tarifa de un tote según la regla:
+ *   1. Domingo/feriado → tarifaFestivo (todo el día)
+ *   2. Hora >= horario.desde → tarifaHorario
+ *   3. Si no, tarifa normal.
+ * Una tarifa especial vacía o 0 cae en la normal.
+ */
+function tarifaDe(variedad, festivo, hhmm, config) {
+  const v = variedad;
+  const normal = Number(v.tarifa) || 0;
+  if (festivo && Number(v.tarifaFestivo) > 0) return { tipo: 'festivo', monto: Number(v.tarifaFestivo) };
+  const desde = (config.horario?.desde || '').replace(':', '');
+  if (desde && hhmm >= desde && Number(v.tarifaHorario) > 0) return { tipo: 'horario', monto: Number(v.tarifaHorario) };
+  return { tipo: 'normal', monto: normal };
+}
+
+/** Totes de una variedad: acepta el formato antiguo (número) y el nuevo ({HHMM: n}). */
+const porHoraDe = (valor) => (typeof valor === 'number' ? { '0000': valor } : valor || {});
+export const totalDe = (valor) => Object.values(porHoraDe(valor)).reduce((s, n) => s + n, 0);
+
 /**
  * Calcula el pago de un día.
- * Pago = Σ totes(variedad) × tarifa(variedad); si hay piso para la fecha
- * y el pago es menor, se paga el piso (solo a trabajadores identificados).
+ * Pago = Σ totes × tarifa aplicable; si hay piso para la fecha y el pago
+ * es menor, se paga el piso (solo a trabajadores identificados).
  */
 export function calcularPagoDia(resumen, fecha, config) {
-  const tarifas = Object.fromEntries(
-    (config.variedades || []).filter((v) => Number(v.tarifa) > 0).map((v) => [v.nombre, Number(v.tarifa)]),
-  );
+  const variedades = Object.fromEntries((config.variedades || []).map((v) => [v.nombre, v]));
   const piso = Number(config.pisos?.[fecha]) || 0;
+  const festivo = esFestivo(fecha, config);
+
   return resumen.map((f) => {
+    const totes = {};
+    const porTipo = { normal: 0, horario: 0, festivo: 0 };
     let totalTotes = 0;
     let pagoTotes = 0;
-    const sinTarifa = [];
-    for (const [variedad, n] of Object.entries(f.totes)) {
-      totalTotes += n;
-      if (variedad in tarifas) pagoTotes += n * tarifas[variedad];
-      else sinTarifa.push(variedad);
+    const sinTarifa = new Set();
+
+    for (const [nombre, valor] of Object.entries(f.totes)) {
+      const v = variedades[nombre];
+      for (const [hhmm, n] of Object.entries(porHoraDe(valor))) {
+        totes[nombre] = (totes[nombre] || 0) + n;
+        totalTotes += n;
+        const t = v ? tarifaDe(v, festivo, hhmm, config) : { tipo: 'normal', monto: 0 };
+        if (!t.monto) sinTarifa.add(nombre);
+        porTipo[t.tipo] += n;
+        pagoTotes += n * t.monto;
+      }
     }
+
     const identificado = f.trabajador !== SIN_ASIGNAR;
     const aplicaPiso = identificado && piso > 0 && pagoTotes < piso;
     return {
-      ...f,
-      fecha,
-      totalTotes,
-      pagoTotes,
+      contratista: f.contratista, trabajador: f.trabajador, rut: f.rut,
+      fecha, festivo, totes, porTipo, totalTotes, pagoTotes,
       piso: identificado ? piso : 0,
       aplicaPiso,
       ajustePiso: aplicaPiso ? piso - pagoTotes : 0,
       pagoTotal: aplicaPiso ? piso : pagoTotes,
-      sinTarifa,
+      sinTarifa: [...sinTarifa],
     };
   });
 }
@@ -76,17 +119,19 @@ export function consolidarPeriodo(dias, config) {
   const mapa = new Map();
   for (const dia of dias) {
     for (const p of calcularPagoDia(dia.resumen, dia.fecha, config)) {
-      const clave = `${p.contratista}|${p.trabajador}|${p.rut}`;
+      const clave = claveTrabajador(p);
       let acc = mapa.get(clave);
       if (!acc) {
         acc = {
           contratista: p.contratista, trabajador: p.trabajador, rut: p.rut,
-          totes: {}, totalTotes: 0, pagoTotes: 0, ajustePiso: 0, pagoTotal: 0,
+          totes: {}, porTipo: { normal: 0, horario: 0, festivo: 0 },
+          totalTotes: 0, pagoTotes: 0, ajustePiso: 0, pagoTotal: 0,
           diasTrabajados: 0, diasConPiso: 0, sinTarifa: new Set(),
         };
         mapa.set(clave, acc);
       }
       for (const [v, n] of Object.entries(p.totes)) acc.totes[v] = (acc.totes[v] || 0) + n;
+      for (const t of TIPOS_TARIFA) acc.porTipo[t] += p.porTipo[t];
       acc.totalTotes += p.totalTotes;
       acc.pagoTotes += p.pagoTotes;
       acc.ajustePiso += p.ajustePiso;

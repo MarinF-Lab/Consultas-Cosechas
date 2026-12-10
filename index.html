@@ -51,7 +51,7 @@
       <section id="tab-carga" class="panel" hidden>
         <div class="tarjeta">
           <h2>Cargar archivo diario</h2>
-          <p>Archivo exportado del SGA (Producción Cerezas, <code>.xls</code>). Si el día ya existe, se reemplaza.</p>
+          <p>Archivo exportado del SGA (Producción Cerezas, <code>.xls</code>). Los registros se combinan por número de registro: los nuevos se agregan y los repetidos se actualizan, sin duplicar.</p>
           <label id="zona-archivo" class="zona">
             <input type="file" id="input-archivo" accept=".xls,.html,.htm" multiple />
             <span>Arrastra aquí los archivos o haz clic para elegir</span>
@@ -60,6 +60,16 @@
         </div>
         <div class="tarjeta">
           <h2>Días cargados</h2>
+          <div class="acciones">
+            <button type="button" id="btn-borrar-sel" class="peligro" disabled>Eliminar seleccionados</button>
+            <span class="separador"></span>
+            <label>Desde <input type="date" id="b-desde" /></label>
+            <label>Hasta <input type="date" id="b-hasta" /></label>
+            <button type="button" id="btn-borrar-rango" class="peligro">Eliminar rango</button>
+            <span class="separador"></span>
+            <button type="button" id="btn-borrar-todo" class="peligro">Eliminar todo</button>
+          </div>
+          <p id="borrar-estado" class="aviso"></p>
           <div class="tabla-caja"><table id="tabla-cargas"></table></div>
         </div>
       </section>
@@ -67,9 +77,17 @@
       <!-- Configuración -->
       <section id="tab-config" class="panel" hidden>
         <div class="tarjeta">
-          <h2>Variedades y tarifa por tote</h2>
+          <h2>Variedades y tarifas por tote</h2>
+          <p class="aviso">Prioridad: domingo/feriado (todo el día) → desde la hora indicada → normal. Si una tarifa especial está vacía, se usa la normal.</p>
+          <label class="en-linea">Tarifa de horario desde las <input type="time" id="cfg-horario" /> <span class="aviso">(vacío = sin tarifa de horario)</span></label>
           <table id="tabla-variedades" class="editable"></table>
           <button type="button" id="btn-add-variedad" class="secundario">+ Variedad</button>
+        </div>
+        <div class="tarjeta">
+          <h2>Feriados</h2>
+          <p class="aviso">Los domingos se consideran festivos automáticamente. Agrega aquí los feriados.</p>
+          <table id="tabla-feriados" class="editable"></table>
+          <button type="button" id="btn-add-feriado" class="secundario">+ Feriado</button>
         </div>
         <div class="tarjeta">
           <h2>Piso diario</h2>
