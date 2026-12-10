@@ -9,6 +9,7 @@ import { CanvasRenderer } from 'echarts/renderers';
 import { UniversalTransition, LabelLayout } from 'echarts/features';
 import { leerStats } from './datos.js';
 import { SIN_ASIGNAR } from './calculo.js';
+import { CULTIVO } from './cultivo.js';
 
 echarts.use([
   BarChart, LineChart, PieChart, HeatmapChart, ScatterChart, GridComponent, TooltipComponent, LegendComponent,
@@ -18,13 +19,21 @@ echarts.use([
 
 // ---------- Paleta (validada para daltonismo; el color sigue a la variedad, no al ranking) ----------
 const CATEGORICA = ['#257de0', '#f47230', '#00b894', '#f2a600', '#ee7fac', '#008a17', '#6a4ce2', '#ec4647'];
-const CEREZA = ['#fde8ec', '#f9c0cc', '#f28aa0', '#e05273', '#c2264d', '#9b1b30', '#6e1222'];
+const RAMPA = CULTIVO.colores.rampa; // secuencial del cultivo (claro → oscuro)
+const FESTIVO = CULTIVO.colores.festivo;
+const alfa = (hex, a) => `rgba(${[1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)).join(',')},${a})`;
+const SOMBRA = (a) => alfa(CULTIVO.colores.principal, a);
+
+// Medida principal: totes (cerezas) o kilos (arándanos). "cant" = cantidad de envases.
+const M = CULTIVO.stat;
+const UNI = M === 'kg' ? 'kg' : 'totes';
+const ES_KG = M === 'kg';
 const TEXTO = '#1f2328';
 const SUAVE = '#5f6670';
 const GRILLA = '#eceef1';
 const SIN_MOVIMIENTO = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-const fmtN = new Intl.NumberFormat('es-CL');
+const fmtN = new Intl.NumberFormat('es-CL', { maximumFractionDigits: 0 });
 const fmt1 = new Intl.NumberFormat('es-CL', { maximumFractionDigits: 1 });
 const DIAS = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
 const $ = (s) => document.querySelector(s);
@@ -160,24 +169,25 @@ const pasa = (x) => (!filtro.contratista || x.c === filtro.contratista) && (!fil
 
 function agregar(lista) {
   const r = {
-    totes: 0, kg: 0, porDiaVar: {}, porVar: {}, porContr: {}, porHora: {}, porFecha: {},
+    totes: 0, kg: 0, cant: 0, porDiaVar: {}, porVar: {}, porContr: {}, porHora: {}, porFecha: {},
     trab: new Map(), trabDia: 0,
   };
   for (const d of lista) {
     let totesDia = 0;
     const trabHoy = new Set();
     for (const x of d.stats.cubo.filter(pasa)) {
-      r.totes += x.t; r.kg += x.kg; totesDia += x.t;
-      (r.porDiaVar[d.fecha] ||= {})[x.v] = (r.porDiaVar[d.fecha][x.v] || 0) + x.t;
-      r.porVar[x.v] = (r.porVar[x.v] || 0) + x.t;
-      r.porContr[x.c] = (r.porContr[x.c] || 0) + x.t;
-      r.porHora[x.h] = (r.porHora[x.h] || 0) + x.t;
+      const m = x[M];
+      r.totes += m; r.kg += x.kg; r.cant += x.t; totesDia += m;
+      (r.porDiaVar[d.fecha] ||= {})[x.v] = (r.porDiaVar[d.fecha][x.v] || 0) + m;
+      r.porVar[x.v] = (r.porVar[x.v] || 0) + m;
+      r.porContr[x.c] = (r.porContr[x.c] || 0) + m;
+      r.porHora[x.h] = (r.porHora[x.h] || 0) + m;
     }
     for (const x of d.stats.trab.filter(pasa)) {
       if (x.n === SIN_ASIGNAR) continue;
       const k = `${x.n}|${x.c}|${x.r}`;
-      const a = r.trab.get(k) || r.trab.set(k, { n: x.n, c: x.c, t: 0, kg: 0 }).get(k);
-      a.t += x.t; a.kg += x.kg;
+      const a = r.trab.get(k) || r.trab.set(k, { n: x.n, c: x.c, t: 0, kg: 0, q: 0 }).get(k);
+      a.t += x[M]; a.kg += x.kg; a.q += x.t;
       trabHoy.add(k);
     }
     r.porFecha[d.fecha] = totesDia;
@@ -225,11 +235,13 @@ function contar(el, hasta, formato) {
 function renderKpis(a, p) {
   const trabajadores = a.trab.size;
   const kpis = [
-    { id: 'totes', t: 'Totes cosechados', v: a.totes, f: (x) => fmtN.format(Math.round(x)), prev: p.totes },
-    { id: 'kg', t: 'Kilos netos', v: a.kg, f: (x) => fmtN.format(Math.round(x)), prev: p.kg },
+    { id: 'totes', t: ES_KG ? 'Kilos netos' : 'Totes cosechados', v: a.totes, f: (x) => fmtN.format(Math.round(x)), prev: p.totes },
+    ES_KG
+      ? { id: 'kg', t: CULTIVO.envase.nombre, v: a.cant, f: (x) => fmtN.format(Math.round(x)), prev: p.cant }
+      : { id: 'kg', t: 'Kilos netos', v: a.kg, f: (x) => fmtN.format(Math.round(x)), prev: p.kg },
     { id: 'trab', t: 'Trabajadores', v: trabajadores, f: (x) => fmtN.format(Math.round(x)), prev: p.trab.size },
-    { id: 'prom', t: 'Totes por trabajador al día', v: a.trabDia ? a.totes / a.trabDia : 0, f: (x) => fmt1.format(x), prev: p.trabDia ? p.totes / p.trabDia : 0 },
-    { id: 'kgtote', t: 'Kilos por tote', v: a.totes ? a.kg / a.totes : 0, f: (x) => fmt1.format(x), prev: p.totes ? p.kg / p.totes : 0 },
+    { id: 'prom', t: `${ES_KG ? 'Kilos' : 'Totes'} por trabajador al día`, v: a.trabDia ? a.totes / a.trabDia : 0, f: (x) => fmt1.format(x), prev: p.trabDia ? p.totes / p.trabDia : 0 },
+    { id: 'kgtote', t: `Kilos por ${ES_KG ? CULTIVO.envase.singular : 'tote'}`, v: a.cant ? a.kg / a.cant : 0, f: (x) => fmt1.format(x), prev: p.cant ? p.kg / p.cant : 0 },
   ];
   const cont = $('#d-kpis');
   if (!cont.children.length) {
@@ -286,13 +298,13 @@ function renderDias(a) {
     grid: { left: 48, right: 16, top: 36, bottom: 28 },
     legend: { top: 0, left: 0, icon: 'roundRect', itemWidth: 12, itemHeight: 12, textStyle: { color: TEXTO } },
     tooltip: {
-      ...TOOLTIP, trigger: 'axis', axisPointer: { type: 'shadow', shadowStyle: { color: 'rgba(155,27,48,.06)' } },
+      ...TOOLTIP, trigger: 'axis', axisPointer: { type: 'shadow', shadowStyle: { color: SOMBRA(0.06) } },
       formatter: (ps) => {
         const f = fechas[ps[0].dataIndex];
         const filas = ps.filter((x) => x.value).map((x) =>
           `<div style="display:flex;gap:14px;justify-content:space-between">${x.marker}<span style="flex:1">${esc(x.seriesName)}</span><b>${fmtN.format(x.value)}</b></div>`);
         const total = a.porFecha[f] || 0;
-        return `<b>${fechaCorta(f)} ${DIAS[diaSemana(f)]}</b> · ${fmtN.format(total)} totes${filas.length ? '<br>' : ''}${filas.join('')}`;
+        return `<b>${fechaCorta(f)} ${DIAS[diaSemana(f)]}</b> · ${fmtN.format(total)} ${UNI}${filas.length ? '<br>' : ''}${filas.join('')}`;
       },
     },
     xAxis: { type: 'category', data: fechas.map((f) => `${fechaCorta(f)}\n${DIAS[diaSemana(f)]}`), ...EJE, splitLine: { show: false } },
@@ -310,12 +322,12 @@ function renderVariedad(a) {
     animationType: 'expansion',
     animationEasing: 'elasticOut',
     animationDuration: 1600,
-    tooltip: { ...TOOLTIP, trigger: 'item', formatter: (x) => `<b>${esc(x.name)}</b><br>${fmtN.format(x.value)} totes · ${fmt1.format(x.percent)}%` },
+    tooltip: { ...TOOLTIP, trigger: 'item', formatter: (x) => `<b>${esc(x.name)}</b><br>${fmtN.format(x.value)} ${UNI} · ${fmt1.format(x.percent)}%` },
     graphic: [{
       type: 'group', left: 'center', top: 'center',
       children: [
         { type: 'text', style: { text: fmtN.format(total), fontSize: 26, fontWeight: 700, fill: TEXTO, textAlign: 'center' }, top: -16 },
-        { type: 'text', style: { text: 'totes', fontSize: 12, fill: SUAVE, textAlign: 'center' }, top: 14 },
+        { type: 'text', style: { text: ES_KG ? 'kilos' : 'totes', fontSize: 12, fill: SUAVE, textAlign: 'center' }, top: 14 },
       ],
     }],
     series: [{
@@ -345,7 +357,7 @@ function renderContratista(a) {
   g.setOption({
     ...ANIM,
     grid: { left: 8, right: 56, top: 8, bottom: 8, containLabel: true },
-    tooltip: { ...TOOLTIP, trigger: 'item', formatter: (x) => `<b>${esc(x.name)}</b><br>${fmtN.format(x.value)} totes` },
+    tooltip: { ...TOOLTIP, trigger: 'item', formatter: (x) => `<b>${esc(x.name)}</b><br>${fmtN.format(x.value)} ${UNI}` },
     xAxis: { type: 'value', ...EJE, axisLabel: { show: false }, splitLine: { show: false } },
     yAxis: { type: 'category', data: filas.map(([c]) => c), ...EJE, axisLabel: { color: TEXTO, fontSize: 11, width: 150, overflow: 'truncate' } },
     series: [{
@@ -354,9 +366,9 @@ function renderContratista(a) {
       data: filas.map(([, t]) => t),
       showBackground: true,
       backgroundStyle: { color: '#f6f7f9', borderRadius: 11 },
-      itemStyle: { borderRadius: 11, color: degradado(CEREZA[3], CEREZA[5]) },
+      itemStyle: { borderRadius: 11, color: degradado(RAMPA[3], RAMPA[5]) },
       label: { show: true, position: 'right', color: TEXTO, fontWeight: 600, formatter: (x) => fmtN.format(x.value) },
-      emphasis: { itemStyle: { color: degradado(CEREZA[4], CEREZA[6]) } },
+      emphasis: { itemStyle: { color: degradado(RAMPA[4], RAMPA[6]) } },
       animationDelay: (idx) => idx * 90,
     }],
   }, { notMerge: true });
@@ -371,7 +383,7 @@ function renderTop(a) {
   grafico('#g-top').setOption({
     ...ANIM,
     grid: { left: 8, right: 48, top: 4, bottom: 4, containLabel: true },
-    tooltip: { ...TOOLTIP, trigger: 'item', formatter: (x) => { const t = top[x.dataIndex]; return `<b>${esc(t.n)}</b><br>${esc(t.c)}<br>${fmtN.format(t.t)} totes · ${fmtN.format(Math.round(t.kg))} kg`; } },
+    tooltip: { ...TOOLTIP, trigger: 'item', formatter: (x) => { const t = top[x.dataIndex]; return `<b>${esc(t.n)}</b><br>${esc(t.c)}<br>${ES_KG ? `${fmt1.format(t.kg)} kg · ${fmtN.format(t.q)} ${CULTIVO.envase.nombre.toLowerCase()}` : `${fmtN.format(t.t)} totes · ${fmtN.format(Math.round(t.kg))} kg`}`; } },
     xAxis: { type: 'value', ...EJE, axisLabel: { show: false }, splitLine: { show: false }, max: 'dataMax' },
     yAxis: {
       type: 'category', inverse: false, data: top.map((t, i) => `${medallas[n - 1 - i] || `${n - i}.`} ${t.n}`),
@@ -383,7 +395,7 @@ function renderTop(a) {
       barMaxWidth: 16,
       data: top.map((t, i) => ({
         value: t.t,
-        itemStyle: { color: i >= n - 3 ? degradado(CEREZA[4], CEREZA[6]) : degradado(CEREZA[2], CEREZA[4]) },
+        itemStyle: { color: i >= n - 3 ? degradado(RAMPA[4], RAMPA[6]) : degradado(RAMPA[2], RAMPA[4]) },
       })),
       itemStyle: { borderRadius: 8 },
       label: { show: true, position: 'right', color: TEXTO, fontWeight: 600, valueAnimation: true },
@@ -404,7 +416,7 @@ function renderHora(a) {
     ...ANIM,
     animationDuration: 1800,
     grid: { left: 48, right: 16, top: 24, bottom: 28 },
-    tooltip: { ...TOOLTIP, trigger: 'axis', formatter: (x) => `<b>${x[0].axisValue}:00 – ${x[0].axisValue}:59</b><br>${fmtN.format(x[0].value)} totes` },
+    tooltip: { ...TOOLTIP, trigger: 'axis', formatter: (x) => `<b>${x[0].axisValue}:00 – ${x[0].axisValue}:59</b><br>${fmtN.format(x[0].value)} ${UNI}` },
     xAxis: { type: 'category', boundaryGap: false, data: eje, ...EJE, axisLabel: { color: SUAVE, formatter: (h) => `${h}:00` }, splitLine: { show: false } },
     yAxis: EJE_VALOR,
     series: [{
@@ -413,8 +425,8 @@ function renderHora(a) {
       symbol: 'circle',
       symbolSize: 9,
       showSymbol: true,
-      lineStyle: { width: 3, color: CEREZA[5], shadowColor: 'rgba(155,27,48,.35)', shadowBlur: 12, shadowOffsetY: 6 },
-      itemStyle: { color: CEREZA[5], borderColor: '#fff', borderWidth: 2 },
+      lineStyle: { width: 3, color: RAMPA[5], shadowColor: SOMBRA(0.35), shadowBlur: 12, shadowOffsetY: 6 },
+      itemStyle: { color: RAMPA[5], borderColor: '#fff', borderWidth: 2 },
       areaStyle: { color: degradado('rgba(194,38,77,.38)', 'rgba(194,38,77,0)', false) },
       data: eje.map((h) => a.porHora[h] || 0),
       markLine: desde && eje.includes(desde) ? {
@@ -467,8 +479,8 @@ function renderCalendario(a) {
       label: {
         formatter: `{d|${num}${mes}}${marca}\n{t|${dentro ? (t ? fmtN.format(t) : '—') : ''}}`,
         rich: {
-          d: { fontSize: 11, color: claro ? 'rgba(255,255,255,.85)' : !dentro ? '#b3b8bf' : festivo ? '#c2264d' : SUAVE, fontWeight: festivo ? 700 : 400, padding: [0, 4, 4, 0] },
-          fer: { fontSize: 9, color: '#fff', backgroundColor: '#c2264d', borderRadius: 4, padding: [2, 4] },
+          d: { fontSize: 11, color: claro ? 'rgba(255,255,255,.85)' : !dentro ? '#b3b8bf' : festivo ? FESTIVO : SUAVE, fontWeight: festivo ? 700 : 400, padding: [0, 4, 4, 0] },
+          fer: { fontSize: 9, color: '#fff', backgroundColor: FESTIVO, borderRadius: 4, padding: [2, 4] },
           t: { fontSize: 16, fontWeight: 700, color: claro ? '#fff' : TEXTO },
         },
       },
@@ -484,10 +496,10 @@ function renderCalendario(a) {
         if (!enRango.has(f)) return `<b>${fechaCorta(f)} ${DIAS[diaSemana(f)]}</b><br><span style="color:${SUAVE}">Fuera del rango</span>`;
         const fer = feriados.has(f) ? ' · Feriado' : '';
         const pista = unDia ? 'Clic para volver a la temporada' : 'Clic para ver solo este día';
-        return `<b>${fechaCorta(f)} ${DIAS[diaSemana(f)]}${fer}</b><br>${fmtN.format(x.value[1])} totes<br><span style="color:${SUAVE};font-size:11px">${pista}</span>`;
+        return `<b>${fechaCorta(f)} ${DIAS[diaSemana(f)]}${fer}</b><br>${fmtN.format(x.value[1])} ${UNI}<br><span style="color:${SUAVE};font-size:11px">${pista}</span>`;
       },
     },
-    visualMap: { show: false, min: 0, max, seriesIndex: 0, inRange: { color: CEREZA } },
+    visualMap: { show: false, min: 0, max, seriesIndex: 0, inRange: { color: RAMPA } },
     calendar: {
       orient: 'vertical',
       range: [lunes, domingo],
@@ -505,7 +517,7 @@ function renderCalendario(a) {
         coordinateSystem: 'calendar',
         data: fechas.filter((f) => a.porFecha[f]).map((f) => [f, a.porFecha[f]]),
         itemStyle: { borderRadius: 10, borderColor: '#fff', borderWidth: 4 },
-        emphasis: { itemStyle: { shadowBlur: 14, shadowColor: 'rgba(155,27,48,.35)' } },
+        emphasis: { itemStyle: { shadowBlur: 14, shadowColor: SOMBRA(0.35) } },
       },
       {
         type: 'scatter',

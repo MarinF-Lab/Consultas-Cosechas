@@ -1,4 +1,5 @@
 import { iniciarSesion, cerrarSesion, alCambiarSesion } from './sesion.js';
+import { CULTIVO, redondear } from './cultivo.js';
 import { parsearArchivoSGA } from './parser.js';
 import { agruparPorFecha, calcularPagoDia, consolidarPeriodo, esFestivo, SIN_ASIGNAR } from './calculo.js';
 import {
@@ -7,11 +8,29 @@ import {
 
 const $ = (sel) => document.querySelector(sel);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
-const fmtN = new Intl.NumberFormat('es-CL');
+const fmtN = new Intl.NumberFormat('es-CL', { maximumFractionDigits: CULTIVO.decimales });
 const fmt$ = (n) => `$${fmtN.format(Math.round(n))}`;
 const fmtFecha = (iso) => iso.split('-').reverse().join('-');
 const DIAS_SEMANA = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'];
 const diaSemana = (iso) => DIAS_SEMANA[new Date(`${iso}T12:00:00`).getDay()];
+
+// ---------- Identidad del cultivo (títulos y colores) ----------
+const U = CULTIVO;
+document.title = U.titulo;
+document.querySelectorAll('[data-titulo]').forEach((el) => { el.textContent = U.titulo; });
+document.querySelectorAll('[data-cultivo]').forEach((el) => { el.textContent = U.nombre; });
+document.querySelectorAll('[data-medida]').forEach((el) => { el.textContent = U.colTotal; });
+document.querySelectorAll('[data-unidad-tarifa]').forEach((el) => { el.textContent = U.unidadTarifa; });
+{
+  const r = document.documentElement.style;
+  const c = U.colores;
+  r.setProperty('--rojo', c.principal);
+  r.setProperty('--rojo-claro', c.claro);
+  r.setProperty('--hero-1', c.hero[0]);
+  r.setProperty('--hero-2', c.hero[1]);
+  r.setProperty('--hero-3', c.hero[2]);
+  r.setProperty('--hero-sombra', c.sombra);
+}
 
 let config = { variedades: [], horario: { desde: '' }, feriados: [], pisos: {} };
 let configLista = null; // promesa: la configuración ya se leyó de Firestore
@@ -122,12 +141,13 @@ function columnasPago(variedades, porDia) {
     { t: 'Contratista', v: (f) => f.contratista },
     { t: 'Trabajador', v: (f) => f.trabajador },
     { t: 'RUT', v: (f) => f.rut },
-    ...variedades.map((v) => ({ t: `Totes ${v}`, n: true, v: (f) => f.totes[v] || 0 })),
-    { t: 'Totes', n: true, v: (f) => f.totalTotes },
-    { t: 'T. normal', n: true, v: (f) => f.porTipo.normal },
-    { t: 'T. horario', n: true, v: (f) => f.porTipo.horario },
-    { t: 'T. festivo', n: true, v: (f) => f.porTipo.festivo },
-    { t: 'Pago totes', n: true, $: true, v: (f) => f.pagoTotes },
+    ...variedades.map((v) => ({ t: `${U.colVar} ${v}`, n: true, v: (f) => f.totes[v] || 0 })),
+    ...(U.envase ? [{ t: U.envase.nombre, n: true, v: (f) => f.envases }] : []),
+    { t: U.colTotal, n: true, v: (f) => f.totalTotes },
+    { t: `${U.unidadCorta} normal`, n: true, v: (f) => f.porTipo.normal },
+    { t: `${U.unidadCorta} horario`, n: true, v: (f) => f.porTipo.horario },
+    { t: `${U.unidadCorta} festivo`, n: true, v: (f) => f.porTipo.festivo },
+    { t: `Pago ${U.unidad}`, n: true, $: true, v: (f) => f.pagoTotes },
     { t: 'Ajuste piso', n: true, $: true, v: (f) => f.ajustePiso },
     { t: 'Pago total', n: true, $: true, v: (f) => f.pagoTotal },
     ...(porDia
@@ -144,7 +164,8 @@ function renderPago() {
   const trabajadores = new Set(filas.filter((f) => f.trabajador !== SIN_ASIGNAR).map((f) => `${f.contratista}|${f.trabajador}|${f.rut}`)).size;
 
   $('#kpis').innerHTML = [
-    ['Total totes', fmtN.format(suma((f) => f.totalTotes))],
+    [`Total ${U.unidad}`, fmtN.format(suma((f) => f.totalTotes))],
+    ...(U.envase ? [[`Total ${U.envase.nombre.toLowerCase()}`, fmtN.format(suma((f) => f.envases))]] : []),
     ['Total a pagar', fmt$(suma((f) => f.pagoTotal))],
     ['Ajuste por piso', fmt$(suma((f) => f.ajustePiso))],
     ['Trabajadores', fmtN.format(trabajadores)],
@@ -156,7 +177,7 @@ function renderPago() {
   const sinTarifa = [...new Set(filas.flatMap((f) => f.sinTarifa))];
   if (sinTarifa.length) avisos.push(`⚠ Variedades sin tarifa configurada: ${sinTarifa.join(', ')} (tarifa $0). Complétalas en Configuración.`);
   const sinAsignar = filas.filter((f) => f.trabajador === SIN_ASIGNAR).reduce((s, f) => s + f.totalTotes, 0);
-  if (sinAsignar) avisos.push(`⚠ ${sinAsignar} totes sin trabajador asignado (marcados en amarillo).`);
+  if (sinAsignar) avisos.push(`⚠ ${fmtN.format(sinAsignar)} ${U.unidad} sin trabajador asignado (marcados en amarillo).`);
   const festivos = diasCargados.filter((d) => esFestivoUI(d));
   if (festivos.length) avisos.push(`Días festivos en el periodo: ${festivos.map((d) => `${fmtFecha(d)} (${diaSemana(d)})`).join(', ')}.`);
   $('#pago-aviso').textContent = avisos.join('  ');
@@ -191,18 +212,21 @@ $('#btn-exportar').addEventListener('click', async () => {
   const negrita = (value) => ({ value, fontWeight: 'bold' });
   const suma = (k) => filas.reduce((s, f) => s + f[k], 0);
   const hoja = [
-    [negrita('PAGO DE COSECHA POR TRABAJADOR')],
+    [negrita(`PAGO DE COSECHA POR TRABAJADOR — ${U.nombre.toUpperCase()}`)],
     ['Periodo', `${fmtFecha(desde)} a ${fmtFecha(hasta)}`],
     ['Contratista', $('#f-contratista').value || 'Todos'],
-    ['Total totes', suma('totalTotes'), 'Total a pagar', suma('pagoTotal')],
+    [`Total ${U.unidad}`, redondear(suma('totalTotes')), 'Total a pagar', Math.round(suma('pagoTotal'))],
     ['Tarifa horario desde', config.horario?.desde || '—'],
     ...config.variedades.map((v) => [`Tarifas ${v.nombre}`, `Normal ${v.tarifa || 0}`, `Horario ${v.tarifaHorario || '—'}`, `Festivo ${v.tarifaFestivo || '—'}`]),
     [],
     cols.map((c) => negrita(c.t)),
-    ...filas.map((f) => cols.map((c) => (c.x ? c.x(f) : c.v(f)))),
+    ...filas.map((f) => cols.map((c) => {
+      const val = c.x ? c.x(f) : c.v(f);
+      return typeof val === 'number' ? (c.$ ? Math.round(val) : redondear(val)) : val;
+    })),
   ];
   const { default: writeExcelFile } = await import('write-excel-file/browser');
-  const nombre = `pago_trabajadores_${desde}${desde !== hasta ? `_${hasta}` : ''}.xlsx`;
+  const nombre = `pago_${U.id}_${desde}${desde !== hasta ? `_${hasta}` : ''}.xlsx`;
   await writeExcelFile(hoja, { columns: cols.map((c) => ({ width: c.n ? 12 : 26 })) }).toFile(nombre);
 });
 
@@ -268,14 +292,14 @@ function registrarVariedades(registros) {
 async function renderCargas() {
   const cargas = await listarCargas();
   $('#tabla-cargas').innerHTML = `<thead><tr><th><input type="checkbox" id="sel-todos" title="Seleccionar todos" /></th>
-    <th>Fecha</th><th class="num">Registros</th><th class="num">Totes</th>
+    <th>Fecha</th><th class="num">Registros</th>${U.envase ? `<th class="num">Kilos</th><th class="num">${U.envase.nombre}</th>` : '<th class="num">Totes</th>'}
     <th class="num">Trabajadores</th><th>Archivos</th><th>Última carga</th></tr></thead><tbody>${
     cargas.map((c) => `<tr><td><input type="checkbox" class="sel-dia" value="${esc(c.fecha)}" /></td>
       <td>${fmtFecha(c.fecha)} ${diaSemana(c.fecha)}${esFestivoUI(c.fecha) ? ' <span class="etiqueta festivo">festivo</span>' : ''}</td>
       <td class="num">${fmtN.format(c.registros)}</td>
-      <td class="num">${fmtN.format(c.totes || 0)}</td><td class="num">${c.trabajadores}</td>
+      ${U.envase ? `<td class="num">${fmtN.format(c.kg || 0)}</td>` : ''}<td class="num">${fmtN.format(c.totes || 0)}</td><td class="num">${c.trabajadores}</td>
       <td>${c.archivos.map(esc).join('<br>')}</td><td>${c.cargadoEn?.toDate?.().toLocaleString('es-CL') || ''}</td></tr>`).join('')
-    || '<tr><td colspan="7">Sin cargas.</td></tr>'}</tbody>`;
+    || `<tr><td colspan="${U.envase ? 8 : 7}">Sin cargas.</td></tr>`}</tbody>`;
   actualizarSeleccion();
 }
 
@@ -328,7 +352,7 @@ $('#btn-borrar-todo').addEventListener('click', async () => {
 });
 
 // ---------- Configuración ----------
-const inputNum = (k, val) => `<input data-k="${k}" type="number" min="0" step="1" value="${val ? esc(val) : ''}" />`;
+const inputNum = (k, val) => `<input data-k="${k}" type="number" min="0" step="any" value="${val ? esc(val) : ''}" />`;
 const btnQuitar = '<button type="button" class="peligro" data-quitar>Quitar</button>';
 
 function renderConfig() {
@@ -378,6 +402,15 @@ $('#btn-add-variedad').addEventListener('click', () => {
   $('#tabla-variedades tbody').insertAdjacentHTML('beforeend', `<tr>
     <td><input data-k="nombre" /></td><td>${inputNum('tarifa')}</td><td>${inputNum('tarifaHorario')}</td>
     <td>${inputNum('tarifaFestivo')}</td><td><input data-k="cuarteles" /></td><td>${btnQuitar}</td></tr>`);
+});
+$('#btn-copiar-tarifas').addEventListener('click', () => {
+  const filas = [...$('#tabla-variedades').querySelectorAll('tbody tr')];
+  if (filas.length < 2) return;
+  for (const k of ['tarifa', 'tarifaHorario', 'tarifaFestivo']) {
+    const valor = filas[0].querySelector(`[data-k=${k}]`).value;
+    filas.slice(1).forEach((tr) => { tr.querySelector(`[data-k=${k}]`).value = valor; });
+  }
+  $('#config-estado').textContent = 'Tarifas copiadas a todas las variedades. Recuerda guardar.';
 });
 $('#btn-add-feriado').addEventListener('click', () => {
   $('#tabla-feriados tbody').insertAdjacentHTML('afterbegin', `<tr>

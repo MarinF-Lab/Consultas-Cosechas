@@ -24,11 +24,14 @@ function separarFecha(texto) {
   return { fecha: `${m[3]}-${m[2]}-${m[1]}`, hora: m[4] };
 }
 
-// "Cerezo Kordia 2020" -> "Kordia"
+// "Cerezo Kordia 2020" -> "Kordia";  "Arandanos suzi Blue 2021" -> "Suzi Blue"
 export function variedadDesdeProyecto(proyecto) {
   const limpio = normalizar(proyecto)
-    .replace(/^cerezos?\s+/i, '')
-    .replace(/\s+\d{4}$/, '');
+    .replace(/^(cerezos?|ar[aá]ndanos?)\s+/i, '')
+    .replace(/\s+\d{4}$/, '')
+    .split(' ')
+    .map((p) => p.charAt(0).toUpperCase() + p.slice(1))
+    .join(' ');
   return limpio || 'Sin variedad';
 }
 

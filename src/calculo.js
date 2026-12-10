@@ -1,4 +1,6 @@
 // Agregación de registros y cálculo de pago.
+// "totes" en este archivo = unidad de pago del cultivo (totes en cerezas, kilos en arándanos).
+import { CULTIVO, redondear } from './cultivo.js';
 
 export const SIN_ASIGNAR = '(Sin asignar)';
 export const TIPOS_TARIFA = ['normal', 'horario', 'festivo'];
@@ -22,11 +24,13 @@ export function resumirDia(registros) {
     let fila = mapa.get(clave);
     if (!fila) {
       fila = { ...fila0, totes: {} };
+      if (CULTIVO.envase) fila.envases = 0;
       mapa.set(clave, fila);
     }
     const hhmm = (r.hora || '00:00').slice(0, 5).replace(':', '');
     const porHora = (fila.totes[r.variedad] ||= {});
-    porHora[hhmm] = (porHora[hhmm] || 0) + r.cantidad;
+    porHora[hhmm] = redondear((porHora[hhmm] || 0) + (r[CULTIVO.campoPago] || 0));
+    if (CULTIVO.envase) fila.envases += r.cantidad || 0;
   }
   return [...mapa.values()].sort(
     (a, b) => a.contratista.localeCompare(b.contratista) || a.trabajador.localeCompare(b.trabajador),
@@ -97,11 +101,14 @@ export function calcularPagoDia(resumen, fecha, config) {
       }
     }
 
+    for (const k of Object.keys(totes)) totes[k] = redondear(totes[k]);
+    for (const k of TIPOS_TARIFA) porTipo[k] = redondear(porTipo[k]);
+    totalTotes = redondear(totalTotes);
     const identificado = f.trabajador !== SIN_ASIGNAR;
     const aplicaPiso = identificado && piso > 0 && pagoTotes < piso;
     return {
       contratista: f.contratista, trabajador: f.trabajador, rut: f.rut,
-      fecha, festivo, totes, porTipo, totalTotes, pagoTotes,
+      fecha, festivo, totes, porTipo, totalTotes, pagoTotes, envases: f.envases || 0,
       piso: identificado ? piso : 0,
       aplicaPiso,
       ajustePiso: aplicaPiso ? piso - pagoTotes : 0,
@@ -125,14 +132,15 @@ export function consolidarPeriodo(dias, config) {
         acc = {
           contratista: p.contratista, trabajador: p.trabajador, rut: p.rut,
           totes: {}, porTipo: { normal: 0, horario: 0, festivo: 0 },
-          totalTotes: 0, pagoTotes: 0, ajustePiso: 0, pagoTotal: 0,
+          totalTotes: 0, pagoTotes: 0, ajustePiso: 0, pagoTotal: 0, envases: 0,
           diasTrabajados: 0, diasConPiso: 0, sinTarifa: new Set(),
         };
         mapa.set(clave, acc);
       }
-      for (const [v, n] of Object.entries(p.totes)) acc.totes[v] = (acc.totes[v] || 0) + n;
-      for (const t of TIPOS_TARIFA) acc.porTipo[t] += p.porTipo[t];
-      acc.totalTotes += p.totalTotes;
+      for (const [v, n] of Object.entries(p.totes)) acc.totes[v] = redondear((acc.totes[v] || 0) + n);
+      for (const t of TIPOS_TARIFA) acc.porTipo[t] = redondear(acc.porTipo[t] + p.porTipo[t]);
+      acc.totalTotes = redondear(acc.totalTotes + p.totalTotes);
+      acc.envases += p.envases;
       acc.pagoTotes += p.pagoTotes;
       acc.ajustePiso += p.ajustePiso;
       acc.pagoTotal += p.pagoTotal;

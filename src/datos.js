@@ -1,6 +1,6 @@
 // Acceso a Firestore.
 //
-// Estructura:
+// Estructura (en arándanos, cada colección lleva el prefijo "arandanos_"):
 //   config/general  { variedades: [{nombre, tarifa, tarifaHorario, tarifaFestivo, cuarteles[]}],
 //                     horario: {desde: "HH:MM"}, feriados: ["YYYY-MM-DD"], pisos: {"YYYY-MM-DD": monto} }
 //   dias/{YYYY-MM-DD}          { fecha, archivos[], registros, totes, lotes, cargadoEn, resumen: [...] }
@@ -15,10 +15,11 @@ import {
 } from 'firebase/firestore';
 import { db } from './firebase.js';
 import { resumirDia, calcularStats } from './calculo.js';
+import { col } from './cultivo.js';
 
 const TAM_LOTE = 500;
 const MAX_OPS_BATCH = 450;
-const refConfig = doc(db, 'config', 'general');
+const refConfig = doc(db, col('config'), 'general');
 const idLote = (n) => String(n).padStart(3, '0');
 
 // Feriados de Chile en la temporada 2026-2027 (editables en Configuración).
@@ -62,7 +63,7 @@ const expandir = (fecha, x) => ({
 const claveRegistro = (r) => r.id || `${r.fecha}|${r.hora}|${r.rut}|${r.cuartel}|${r.variedad}`;
 
 export async function leerDetalle(fecha) {
-  const snap = await getDocs(collection(db, 'dias', fecha, 'lotes'));
+  const snap = await getDocs(collection(db, col('dias'), fecha, 'lotes'));
   return snap.docs.flatMap((d) => d.data().filas.map((x) => expandir(fecha, x)));
 }
 
@@ -71,7 +72,7 @@ export async function leerDetalle(fecha) {
  * @returns {{ nuevos:number, actualizados:number, sinCambios:number, total:number }}
  */
 export async function guardarDia(fecha, registros, nombreArchivo) {
-  const refDia = doc(db, 'dias', fecha);
+  const refDia = doc(db, col('dias'), fecha);
   const anterior = await getDoc(refDia);
   const meta = anterior.exists() ? anterior.data() : null;
 
@@ -101,15 +102,16 @@ export async function guardarDia(fecha, registros, nombreArchivo) {
     archivos,
     registros: todos.length,
     totes: todos.reduce((s, r) => s + r.cantidad, 0),
+    kg: Math.round(todos.reduce((s, r) => s + (r.pesoNeto || 0), 0) * 100) / 100,
     trabajadores: resumen.length,
     lotes: lotes.length,
     cargadoEn: serverTimestamp(),
   };
   const batch = writeBatch(db);
   batch.set(refDia, { ...metaDia, resumen });
-  batch.set(doc(db, 'cargas', fecha), { ...metaDia, stats: calcularStats(todos) });
-  lotes.forEach((filas, n) => batch.set(doc(db, 'dias', fecha, 'lotes', idLote(n)), { filas }));
-  for (let n = lotes.length; n < (meta?.lotes || 0); n++) batch.delete(doc(db, 'dias', fecha, 'lotes', idLote(n)));
+  batch.set(doc(db, col('cargas'), fecha), { ...metaDia, stats: calcularStats(todos) });
+  lotes.forEach((filas, n) => batch.set(doc(db, col('dias'), fecha, 'lotes', idLote(n)), { filas }));
+  for (let n = lotes.length; n < (meta?.lotes || 0); n++) batch.delete(doc(db, col('dias'), fecha, 'lotes', idLote(n)));
   await batch.commit();
 
   return { nuevos, actualizados, sinCambios, total: todos.length };
@@ -119,12 +121,12 @@ export async function guardarDia(fecha, registros, nombreArchivo) {
 export async function eliminarDias(fechas) {
   const ops = [];
   for (const fecha of fechas) {
-    const snap = await getDoc(doc(db, 'dias', fecha));
+    const snap = await getDoc(doc(db, col('dias'), fecha));
     if (!snap.exists()) continue;
-    for (let n = 0; n < (snap.data().lotes || 0); n++) ops.push(doc(db, 'dias', fecha, 'lotes', idLote(n)));
-    ops.push(doc(db, 'dias', fecha));
+    for (let n = 0; n < (snap.data().lotes || 0); n++) ops.push(doc(db, col('dias'), fecha, 'lotes', idLote(n)));
+    ops.push(doc(db, col('dias'), fecha));
   }
-  for (const fecha of fechas) ops.push(doc(db, 'cargas', fecha));
+  for (const fecha of fechas) ops.push(doc(db, col('cargas'), fecha));
   for (let i = 0; i < ops.length; i += MAX_OPS_BATCH) {
     const batch = writeBatch(db);
     ops.slice(i, i + MAX_OPS_BATCH).forEach((ref) => batch.delete(ref));
@@ -138,14 +140,14 @@ export async function fechasCargadas(desde, hasta) {
   const filtros = [];
   if (desde) filtros.push(where('fecha', '>=', desde));
   if (hasta) filtros.push(where('fecha', '<=', hasta));
-  const snap = await getDocs(query(collection(db, 'cargas'), ...filtros));
+  const snap = await getDocs(query(collection(db, col('cargas')), ...filtros));
   return snap.docs.map((d) => d.id);
 }
 
 /** Días cargados entre dos fechas (inclusive), con su resumen. */
 export async function leerDias(desde, hasta) {
   const q = query(
-    collection(db, 'dias'),
+    collection(db, col('dias')),
     where(documentId(), '>=', desde),
     where(documentId(), '<=', hasta),
   );
@@ -162,18 +164,18 @@ export async function leerStats(desde, hasta) {
   const filtros = [];
   if (desde) filtros.push(where('fecha', '>=', desde));
   if (hasta) filtros.push(where('fecha', '<=', hasta));
-  const snap = await getDocs(query(collection(db, 'cargas'), ...filtros));
+  const snap = await getDocs(query(collection(db, col('cargas')), ...filtros));
   const dias = snap.docs.map((d) => d.data());
   for (const d of dias.filter((x) => !x.stats)) {
     d.stats = calcularStats(await leerDetalle(d.fecha));
-    await setDoc(doc(db, 'cargas', d.fecha), { stats: d.stats }, { merge: true });
+    await setDoc(doc(db, col('cargas'), d.fecha), { stats: d.stats }, { merge: true });
   }
   return dias.sort((a, b) => a.fecha.localeCompare(b.fecha));
 }
 
 /** Últimos días cargados (metadatos livianos, sin resumen). */
 export async function listarCargas(max = 120) {
-  const q = query(collection(db, 'cargas'), orderBy('fecha', 'desc'), limit(max));
+  const q = query(collection(db, col('cargas')), orderBy('fecha', 'desc'), limit(max));
   const snap = await getDocs(q);
   return snap.docs.map((d) => d.data());
 }

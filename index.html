@@ -3,14 +3,14 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Consultas Cerezos</title>
+  <title data-titulo>Consultas Cerezos</title>
   <link rel="stylesheet" href="/src/style.css" />
 </head>
 <body>
   <!-- Login -->
   <section id="vista-login" class="login" hidden>
     <form id="form-login" class="tarjeta login-caja">
-      <h1>Consultas Cerezos</h1>
+      <h1 data-titulo>Consultas Cerezos</h1>
       <label>Usuario <input id="login-usuario" autocomplete="username" required /></label>
       <label>Contraseña <input id="login-clave" type="password" autocomplete="current-password" required /></label>
       <button type="submit">Ingresar</button>
@@ -21,7 +21,7 @@
   <!-- App -->
   <div id="vista-app" hidden>
     <header class="barra">
-      <strong>Consultas Cerezos</strong>
+      <strong data-titulo>Consultas Cerezos</strong>
       <nav>
         <button class="tab activo" data-tab="dash">Dashboard</button>
         <button class="tab" data-tab="pago">Pago por trabajador</button>
@@ -51,9 +51,9 @@
         <p id="d-estado" class="aviso"></p>
         <div id="d-kpis" class="d-hero"></div>
         <div class="d-grid">
-          <article class="d-card"><h3>Totes por día y variedad</h3><div id="g-dias" class="g"></div></article>
+          <article class="d-card"><h3><span data-medida>Totes</span> por día y variedad</h3><div id="g-dias" class="g"></div></article>
           <article class="d-card"><h3>Reparto por variedad <small>clic para filtrar</small></h3><div id="g-variedad" class="g"></div></article>
-          <article class="d-card"><h3>Totes por contratista <small>clic para filtrar</small></h3><div id="g-contratista" class="g g-alto"></div></article>
+          <article class="d-card"><h3><span data-medida>Totes</span> por contratista <small>clic para filtrar</small></h3><div id="g-contratista" class="g g-alto"></div></article>
           <article class="d-card"><h3>Top 15 trabajadores</h3><div id="g-top" class="g g-alto"></div></article>
           <article class="d-card"><h3>Ritmo de cosecha por hora</h3><div id="g-hora" class="g"></div></article>
           <article class="d-card"><h3>Calendario <small>clic en un día para verlo solo</small></h3><div id="g-calendario" class="g"></div></article>
@@ -80,7 +80,7 @@
       <section id="tab-carga" class="panel" hidden>
         <div class="tarjeta">
           <h2>Cargar archivo diario</h2>
-          <p>Archivo exportado del SGA (Producción Cerezas, <code>.xls</code>). Los registros se combinan por número de registro: los nuevos se agregan y los repetidos se actualizan, sin duplicar.</p>
+          <p>Archivo exportado del SGA (Producción <span data-cultivo>Cerezas</span>, <code>.xls</code>). Los registros se combinan por número de registro: los nuevos se agregan y los repetidos se actualizan, sin duplicar.</p>
           <label id="zona-archivo" class="zona">
             <input type="file" id="input-archivo" accept=".xls,.html,.htm" multiple />
             <span>Arrastra aquí los archivos o haz clic para elegir</span>
@@ -106,11 +106,14 @@
       <!-- Configuración -->
       <section id="tab-config" class="panel" hidden>
         <div class="tarjeta">
-          <h2>Variedades y tarifas por tote</h2>
+          <h2>Variedades y tarifas <span data-unidad-tarifa>por tote</span></h2>
           <p class="aviso">Prioridad: domingo/feriado (todo el día) → desde la hora indicada → normal. Si una tarifa especial está vacía, se usa la normal.</p>
           <label class="en-linea">Tarifa de horario desde las <input type="time" id="cfg-horario" /> <span class="aviso">(vacío = sin tarifa de horario)</span></label>
           <table id="tabla-variedades" class="editable"></table>
-          <button type="button" id="btn-add-variedad" class="secundario">+ Variedad</button>
+          <div class="acciones">
+            <button type="button" id="btn-add-variedad" class="secundario">+ Variedad</button>
+            <button type="button" id="btn-copiar-tarifas" class="secundario">Copiar tarifas de la primera fila a todas</button>
+          </div>
         </div>
         <div class="tarjeta">
           <h2>Feriados</h2>

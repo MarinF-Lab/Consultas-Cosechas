@@ -1,6 +1,10 @@
 :root {
   --rojo: #9b1b30;
   --rojo-claro: #f8e8eb;
+  --hero-1: #6e1222;
+  --hero-2: #9b1b30;
+  --hero-3: #c2264d;
+  --hero-sombra: rgba(110, 18, 34, .55);
   --gris: #f4f5f7;
   --borde: #dde0e4;
   --texto: #1f2328;
@@ -86,9 +90,9 @@ label.en-linea { flex-direction: row; align-items: center; gap: .5rem; margin-bo
 
 .d-hero {
   display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 1px;
-  background: linear-gradient(120deg, #6e1222 0%, #9b1b30 45%, #c2264d 100%);
+  background: linear-gradient(120deg, var(--hero-1) 0%, var(--hero-2) 45%, var(--hero-3) 100%);
   border-radius: 16px; overflow: hidden; margin-bottom: 1rem;
-  box-shadow: 0 14px 34px -14px rgba(110, 18, 34, .55);
+  box-shadow: 0 14px 34px -14px var(--hero-sombra);
   position: relative;
 }
 .d-hero::after {
