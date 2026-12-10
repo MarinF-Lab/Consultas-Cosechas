@@ -41,8 +41,11 @@ label.check { flex-direction: row; align-items: center; }
   background: #fff; border-bottom: 1px solid var(--borde); position: sticky; top: 0; z-index: 5;
 }
 .barra strong { color: var(--rojo); }
-.barra a.inicio { color: var(--suave); text-decoration: none; font-size: .9rem; padding: .3rem .5rem; border-radius: 6px; }
-.barra a.inicio:hover { background: var(--gris); color: var(--texto); }
+.barra a.inicio {
+  color: var(--rojo); text-decoration: none; font-size: .9rem; font-weight: 600; white-space: nowrap;
+  padding: .45rem .8rem; border: 1px solid var(--rojo); border-radius: 6px;
+}
+.barra a.inicio:hover { background: var(--rojo-claro); }
 .barra nav { display: flex; gap: .25rem; flex: 1; flex-wrap: wrap; }
 .tab { background: transparent; color: var(--texto); }
 .tab.activo { background: var(--rojo-claro); color: var(--rojo); font-weight: 600; }
@@ -132,4 +135,48 @@ label.en-linea { flex-direction: row; align-items: center; gap: .5rem; margin-bo
 @media (max-width: 900px) { .d-grid { grid-template-columns: 1fr; } }
 @media (prefers-reduced-motion: reduce) {
   .d-kpi, .d-card { animation: none; } .d-card:hover { transform: none; }
+}
+
+/* ---------- Celulares y pantallas angostas ---------- */
+@media (max-width: 700px) {
+  /* iOS hace zoom al tocar casillas con letra < 16 px */
+  input, select, textarea { font-size: 16px; }
+  main { padding: .75rem; }
+  .tarjeta { padding: .85rem; }
+
+  /* Barra: Inicio + título arriba; pestañas en una fila deslizable abajo */
+  .barra { flex-wrap: wrap; gap: .5rem .75rem; padding: .5rem .75rem 0; }
+  .barra strong { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .barra nav {
+    order: 3; flex: 0 0 calc(100% + 1.5rem); margin: 0 -.75rem; padding: 0 .75rem .5rem;
+    flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch;
+  }
+  .barra nav::-webkit-scrollbar { display: none; }
+  .tab { white-space: nowrap; flex: 0 0 auto; padding: .45rem .8rem; }
+
+  /* Filtros: campos a lo ancho */
+  .filtros > label, .acciones > label { flex: 1 1 140px; }
+  .filtros select, .filtros input:not([type=checkbox]), .acciones input { width: 100%; }
+  .separador { display: none; }
+
+  /* Tablas editables (Configuración) como tarjetas */
+  table.editable, table.editable tbody { display: block; }
+  table.editable thead { display: none; }
+  table.editable tr {
+    display: grid; grid-template-columns: 1fr 1fr; gap: .5rem .6rem; align-items: end;
+    padding: .7rem 0; border-bottom: 1px solid var(--borde);
+  }
+  table.editable td { display: block; padding: 0; border: 0; min-width: 0; }
+  table.editable td[data-et]::before {
+    content: attr(data-et); display: block; font-size: .78rem; color: var(--suave); margin-bottom: .2rem;
+  }
+  table.editable td[data-et="Variedad"], table.editable td[data-et="Cuarteles"] { grid-column: 1 / -1; }
+  table.editable td:last-child { grid-column: 1 / -1; }
+  #tabla-feriados tr { grid-template-columns: 1fr auto; }
+  #tabla-feriados td:last-child { grid-column: auto; }
+  label.en-linea { flex-wrap: wrap; }
+
+  /* Dashboard */
+  .d-kpi b { font-size: 1.6rem; }
+  .g-alto { height: 340px; }
 }

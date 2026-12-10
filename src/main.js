@@ -1,4 +1,4 @@
-import { cerrarSesion, alCambiarSesion } from './sesion.js';
+import { alCambiarSesion } from './sesion.js';
 import { CULTIVO, redondear } from './cultivo.js';
 import { parsearArchivoSGA } from './parser.js';
 import { agruparPorFecha, calcularPagoDia, consolidarPeriodo, esFestivo, SIN_ASIGNAR } from './calculo.js';
@@ -43,12 +43,12 @@ alCambiarSesion(async (usuario) => {
   $('#vista-app').hidden = false;
   await iniciarApp();
 });
-$('#btn-salir').addEventListener('click', async () => { await cerrarSesion(); location.replace('/'); });
 
 // ---------- Pestañas ----------
 document.querySelectorAll('.tab').forEach((btn) => {
   btn.addEventListener('click', () => {
     document.querySelectorAll('.tab').forEach((b) => b.classList.toggle('activo', b === btn));
+    btn.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'smooth' });
     document.querySelectorAll('.panel').forEach((p) => { p.hidden = p.id !== `tab-${btn.dataset.tab}`; });
     if (btn.dataset.tab === 'carga') renderCargas();
     if (btn.dataset.tab === 'dash') abrirDashboard();
@@ -347,11 +347,11 @@ function renderConfig() {
   $('#tabla-variedades').innerHTML = `<thead><tr><th>Variedad</th><th>Tarifa normal ($)</th><th>Tarifa horario ($)</th>
     <th>Tarifa domingo/feriado ($)</th><th>Cuarteles (separados por coma)</th><th></th></tr></thead><tbody>${
     config.variedades.map((v) => `<tr>
-      <td><input data-k="nombre" value="${esc(v.nombre)}" /></td>
-      <td>${inputNum('tarifa', v.tarifa)}</td>
-      <td>${inputNum('tarifaHorario', v.tarifaHorario)}</td>
-      <td>${inputNum('tarifaFestivo', v.tarifaFestivo)}</td>
-      <td><input data-k="cuarteles" value="${esc((v.cuarteles || []).join(', '))}" /></td>
+      <td data-et="Variedad"><input data-k="nombre" value="${esc(v.nombre)}" /></td>
+      <td data-et="Tarifa normal ($)">${inputNum('tarifa', v.tarifa)}</td>
+      <td data-et="Tarifa horario ($)">${inputNum('tarifaHorario', v.tarifaHorario)}</td>
+      <td data-et="Tarifa domingo/feriado ($)">${inputNum('tarifaFestivo', v.tarifaFestivo)}</td>
+      <td data-et="Cuarteles"><input data-k="cuarteles" value="${esc((v.cuarteles || []).join(', '))}" /></td>
       <td>${btnQuitar}</td></tr>`).join('')}</tbody>`;
 
   $('#tabla-feriados').innerHTML = `<thead><tr><th>Fecha</th><th></th></tr></thead><tbody>${
@@ -361,8 +361,8 @@ function renderConfig() {
   const pisos = Object.entries(config.pisos).sort(([a], [b]) => b.localeCompare(a));
   $('#tabla-pisos').innerHTML = `<thead><tr><th>Fecha</th><th>Piso ($)</th><th></th></tr></thead><tbody>${
     pisos.map(([f, m]) => `<tr>
-      <td><input data-k="fecha" type="date" value="${esc(f)}" /></td>
-      <td>${inputNum('monto', m)}</td><td>${btnQuitar}</td></tr>`).join('')}</tbody>`;
+      <td data-et="Fecha"><input data-k="fecha" type="date" value="${esc(f)}" /></td>
+      <td data-et="Piso ($)">${inputNum('monto', m)}</td><td>${btnQuitar}</td></tr>`).join('')}</tbody>`;
   $('#config-estado').textContent = '';
 }
 
@@ -387,8 +387,9 @@ function leerFormularioConfig() {
 
 $('#btn-add-variedad').addEventListener('click', () => {
   $('#tabla-variedades tbody').insertAdjacentHTML('beforeend', `<tr>
-    <td><input data-k="nombre" /></td><td>${inputNum('tarifa')}</td><td>${inputNum('tarifaHorario')}</td>
-    <td>${inputNum('tarifaFestivo')}</td><td><input data-k="cuarteles" /></td><td>${btnQuitar}</td></tr>`);
+    <td data-et="Variedad"><input data-k="nombre" /></td><td data-et="Tarifa normal ($)">${inputNum('tarifa')}</td>
+    <td data-et="Tarifa horario ($)">${inputNum('tarifaHorario')}</td><td data-et="Tarifa domingo/feriado ($)">${inputNum('tarifaFestivo')}</td>
+    <td data-et="Cuarteles"><input data-k="cuarteles" /></td><td>${btnQuitar}</td></tr>`);
 });
 $('#btn-copiar-tarifas').addEventListener('click', () => {
   const filas = [...$('#tabla-variedades').querySelectorAll('tbody tr')];
@@ -405,8 +406,8 @@ $('#btn-add-feriado').addEventListener('click', () => {
 });
 $('#btn-add-piso').addEventListener('click', () => {
   $('#tabla-pisos tbody').insertAdjacentHTML('afterbegin', `<tr>
-    <td><input data-k="fecha" type="date" value="${esc($('#f-hasta').value)}" /></td>
-    <td>${inputNum('monto')}</td><td>${btnQuitar}</td></tr>`);
+    <td data-et="Fecha"><input data-k="fecha" type="date" value="${esc($('#f-hasta').value)}" /></td>
+    <td data-et="Piso ($)">${inputNum('monto')}</td><td>${btnQuitar}</td></tr>`);
 });
 $('#tab-config').addEventListener('click', (e) => {
   if (e.target.hasAttribute('data-quitar')) e.target.closest('tr').remove();

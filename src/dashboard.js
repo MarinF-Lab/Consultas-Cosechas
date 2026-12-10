@@ -83,7 +83,17 @@ function grafico(id) {
   }
   return graficos[id];
 }
-window.addEventListener('resize', () => Object.values(graficos).forEach((g) => g.resize()));
+// Pantallas angostas (celular): algunos gráficos cambian de diseño, no solo de tamaño.
+const esAngosto = () => window.innerWidth < 700;
+let angostoPrevio = esAngosto();
+let esperaResize = null;
+window.addEventListener('resize', () => {
+  Object.values(graficos).forEach((g) => g.resize());
+  clearTimeout(esperaResize);
+  esperaResize = setTimeout(() => {
+    if (esAngosto() !== angostoPrevio && dias.length) { angostoPrevio = esAngosto(); render(); }
+  }, 250);
+});
 
 function colorVariedad(v) {
   const orden = (ctx.config.variedades || []).map((x) => x.nombre);
@@ -318,14 +328,21 @@ function renderVariedad(a) {
   const vars = todasVariedades().filter((v) => a.porVar[v]);
   const total = vars.reduce((s, v) => s + a.porVar[v], 0);
   const g = grafico('#g-variedad');
+  // En celular los nombres van en una leyenda abajo (alrededor de la dona se cortan).
+  const angosto = esAngosto();
+  const cy = angosto ? 0.42 : 0.5;
   g.setOption({
     ...ANIM,
+    legend: angosto ? {
+      bottom: 0, left: 'center', icon: 'circle', itemWidth: 10, itemHeight: 10, textStyle: { color: TEXTO },
+      formatter: (n) => `${n} ${fmt1.format(total ? (a.porVar[n] / total) * 100 : 0)}%`,
+    } : { show: false },
     animationType: 'expansion',
     animationEasing: 'elasticOut',
     animationDuration: 1600,
     tooltip: { ...TOOLTIP, trigger: 'item', formatter: (x) => `<b>${esc(x.name)}</b><br>${fmtN.format(x.value)} ${UNI} · ${fmt1.format(x.percent)}%` },
     graphic: [{
-      type: 'group', left: 'center', top: 'center',
+      type: 'group', left: 'center', top: g.getHeight() * cy - 20,
       children: [
         { type: 'text', style: { text: fmtN.format(total), fontSize: 26, fontWeight: 700, fill: TEXTO, textAlign: 'center' }, top: -16 },
         { type: 'text', style: { text: ES_KG ? 'kilos' : 'totes', fontSize: 12, fill: SUAVE, textAlign: 'center' }, top: 14 },
@@ -333,10 +350,11 @@ function renderVariedad(a) {
     }],
     series: [{
       type: 'pie',
-      radius: ['52%', '78%'],
+      radius: angosto ? ['46%', '70%'] : ['52%', '78%'],
+      center: ['50%', `${cy * 100}%`],
       padAngle: 3,
       itemStyle: { borderRadius: 10, borderColor: '#fff', borderWidth: 2 },
-      label: { color: TEXTO, formatter: (x) => `${x.name}\n{p|${fmt1.format(x.percent)}%}`, rich: { p: { color: SUAVE, fontSize: 11 } } },
+      label: angosto ? { show: false } : { color: TEXTO, formatter: (x) => `${x.name}\n{p|${fmt1.format(x.percent)}%}`, rich: { p: { color: SUAVE, fontSize: 11 } } },
       labelLine: { length: 8, length2: 8, lineStyle: { color: '#c4c8ce' } },
       emphasis: { scale: true, scaleSize: 8, itemStyle: { shadowBlur: 18, shadowColor: 'rgba(31,35,40,.25)' } },
       data: vars.map((v) => ({ name: v, value: a.porVar[v], itemStyle: { color: colorVariedad(v) } })),
@@ -466,13 +484,19 @@ function renderCalendario(a) {
   const unDia = filtro.desde === filtro.hasta;
   const oscuro = (v) => v / max > 0.45;
 
+  // Tamaño de letra según el ancho de cada celda (en celular son angostas).
+  const anchoCelda = (g.getWidth() - 8) / 7;
+  const largoMax = Math.max(1, ...fechas.map((f) => fmtN.format(a.porFecha[f] || 0).length));
+  const letraT = Math.max(10, Math.min(16, Math.floor((anchoCelda - 8) / (largoMax * 0.62))));
+  const compacto = anchoCelda < 80;
+
   const etiquetas = celdas.map((f, i) => {
     const t = a.porFecha[f] || 0;
     const dentro = enRango.has(f);
     const festivo = diaSemana(f) === 0 || feriados.has(f);
     const num = Number(f.slice(8, 10));
-    const mes = num === 1 || i === 0 ? ` ${MESES[Number(f.slice(5, 7)) - 1]}` : '';
-    const marca = feriados.has(f) ? '{fer|Feriado}' : '';
+    const mes = !compacto && (num === 1 || i === 0) ? ` ${MESES[Number(f.slice(5, 7)) - 1]}` : '';
+    const marca = feriados.has(f) ? `{fer|${compacto ? 'F' : 'Feriado'}}` : '';
     const claro = dentro && t && oscuro(t);
     return {
       value: [f, t],
@@ -480,9 +504,9 @@ function renderCalendario(a) {
       label: {
         formatter: `{d|${num}${mes}}${marca}\n{t|${dentro ? (t ? fmtN.format(t) : '—') : ''}}`,
         rich: {
-          d: { fontSize: 11, color: claro ? 'rgba(255,255,255,.85)' : !dentro ? '#b3b8bf' : festivo ? FESTIVO : SUAVE, fontWeight: festivo ? 700 : 400, padding: [0, 4, 4, 0] },
+          d: { fontSize: compacto ? 10 : 11, color: claro ? 'rgba(255,255,255,.85)' : !dentro ? '#b3b8bf' : festivo ? FESTIVO : SUAVE, fontWeight: festivo ? 700 : 400, padding: [0, 4, 4, 0] },
           fer: { fontSize: 9, color: '#fff', backgroundColor: FESTIVO, borderRadius: 4, padding: [2, 4] },
-          t: { fontSize: 16, fontWeight: 700, color: claro ? '#fff' : TEXTO },
+          t: { fontSize: letraT, fontWeight: 700, color: claro ? '#fff' : TEXTO },
         },
       },
     };
