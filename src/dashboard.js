@@ -190,9 +190,10 @@ function agregar(lista) {
       a.t += x[M]; a.kg += x.kg; a.q += x.t;
       trabHoy.add(k);
     }
-    r.porFecha[d.fecha] = totesDia;
+    r.porFecha[d.fecha] = Math.round(totesDia * 100) / 100;
     r.trabDia += trabHoy.size;
   }
+  r.totes = Math.round(r.totes * 100) / 100;
   return r;
 }
 
@@ -398,7 +399,7 @@ function renderTop(a) {
         itemStyle: { color: i >= n - 3 ? degradado(RAMPA[4], RAMPA[6]) : degradado(RAMPA[2], RAMPA[4]) },
       })),
       itemStyle: { borderRadius: 8 },
-      label: { show: true, position: 'right', color: TEXTO, fontWeight: 600, valueAnimation: true },
+      label: { show: true, position: 'right', color: TEXTO, fontWeight: 600, formatter: (x) => fmt1.format(x.value) },
       animationDelay: (idx) => (n - idx) * 60,
     }],
   }, { notMerge: true });
@@ -427,7 +428,7 @@ function renderHora(a) {
       showSymbol: true,
       lineStyle: { width: 3, color: RAMPA[5], shadowColor: SOMBRA(0.35), shadowBlur: 12, shadowOffsetY: 6 },
       itemStyle: { color: RAMPA[5], borderColor: '#fff', borderWidth: 2 },
-      areaStyle: { color: degradado('rgba(194,38,77,.38)', 'rgba(194,38,77,0)', false) },
+      areaStyle: { color: degradado(alfa(RAMPA[4], 0.38), alfa(RAMPA[4], 0), false) },
       data: eje.map((h) => a.porHora[h] || 0),
       markLine: desde && eje.includes(desde) ? {
         symbol: 'none',
@@ -455,7 +456,7 @@ function renderCalendario(a) {
   for (let f = lunes; f <= domingo; f = sumarDias(f, 1)) celdas.push(f);
   const semanas = celdas.length / 7;
   // Llena el mismo alto que el gráfico vecino (300 px); crece solo si hay muchas semanas.
-  const altoFila = Math.max(46, Math.floor(270 / semanas));
+  const altoFila = Math.min(110, Math.max(46, Math.floor(270 / semanas)));
   const alto = 30 + semanas * altoFila;
   if (el.style.height !== `${alto}px`) { el.style.height = `${alto}px`; g.resize(); }
 

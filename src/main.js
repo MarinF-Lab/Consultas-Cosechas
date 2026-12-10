@@ -1,4 +1,4 @@
-import { iniciarSesion, cerrarSesion, alCambiarSesion } from './sesion.js';
+import { cerrarSesion, alCambiarSesion } from './sesion.js';
 import { CULTIVO, redondear } from './cultivo.js';
 import { parsearArchivoSGA } from './parser.js';
 import { agruparPorFecha, calcularPagoDia, consolidarPeriodo, esFestivo, SIN_ASIGNAR } from './calculo.js';
@@ -37,26 +37,13 @@ let configLista = null; // promesa: la configuración ya se leyó de Firestore
 let ultimoResultado = null; // { filas, variedades, desde, hasta, porDia, diasCargados }
 
 // ---------- Sesión ----------
+// El inicio de sesión está en la página principal; sin sesión se vuelve allí.
 alCambiarSesion(async (usuario) => {
-  $('#vista-login').hidden = !!usuario;
-  $('#vista-app').hidden = !usuario;
-  if (usuario) await iniciarApp();
+  if (!usuario) { location.replace('/'); return; }
+  $('#vista-app').hidden = false;
+  await iniciarApp();
 });
-
-$('#form-login').addEventListener('submit', async (e) => {
-  e.preventDefault();
-  $('#login-error').textContent = '';
-  const boton = e.submitter;
-  boton.disabled = true;
-  try {
-    await iniciarSesion($('#login-usuario').value, $('#login-clave').value);
-  } catch {
-    $('#login-error').textContent = 'Usuario o contraseña incorrectos.';
-  } finally {
-    boton.disabled = false;
-  }
-});
-$('#btn-salir').addEventListener('click', () => cerrarSesion());
+$('#btn-salir').addEventListener('click', async () => { await cerrarSesion(); location.replace('/'); });
 
 // ---------- Pestañas ----------
 document.querySelectorAll('.tab').forEach((btn) => {

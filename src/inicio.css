@@ -1,0 +1,32 @@
+/* Página principal: selector de cultivo */
+.pagina-inicio { --rojo: #2f3a4a; }
+.inicio { max-width: 980px; margin: 0 auto; padding: 2.5rem 1.2rem; }
+.inicio-cabecera { display: flex; align-items: flex-start; justify-content: space-between; gap: 1rem; margin-bottom: 1.8rem; }
+.inicio-cabecera h1 { margin: 0; font-size: 1.8rem; }
+.inicio-cabecera p { margin: .3rem 0 0; color: var(--suave); }
+
+.cultivos { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.2rem; }
+.cultivo {
+  position: relative; overflow: hidden; display: flex; flex-direction: column; gap: .4rem;
+  padding: 1.6rem 1.6rem 1.4rem; border-radius: 18px; color: #fff; text-decoration: none;
+  min-height: 250px; transition: transform .2s ease, box-shadow .2s ease;
+  animation: aparecer-inicio .5s both;
+}
+.cultivo + .cultivo { animation-delay: .08s; }
+.cultivo.cerezas { background: linear-gradient(135deg, #6e1222, #9b1b30 50%, #c2264d); box-shadow: 0 16px 36px -18px rgba(110, 18, 34, .7); }
+.cultivo.arandanos { background: linear-gradient(135deg, #272a6e, #3b3f9e 50%, #5b5fd0); box-shadow: 0 16px 36px -18px rgba(39, 42, 110, .7); }
+.cultivo:hover, .cultivo:focus-visible { transform: translateY(-4px); }
+.cultivo:focus-visible { outline: 3px solid #fff; outline-offset: -6px; }
+.cultivo .icono { font-size: 2.6rem; line-height: 1; }
+.cultivo h2 { margin: .4rem 0 0; font-size: 1.6rem; }
+.cultivo .detalle { margin: 0; flex: 1; font-size: .95rem; line-height: 1.5; opacity: .92; }
+.cultivo .detalle b { font-size: 1.25rem; }
+.cultivo .entrar { align-self: flex-start; font-weight: 600; background: rgba(255, 255, 255, .16); padding: .45rem .9rem; border-radius: 999px; }
+.cultivo::after {
+  content: ''; position: absolute; right: -60px; top: -60px; width: 200px; height: 200px;
+  border-radius: 50%; background: rgba(255, 255, 255, .07);
+}
+
+@keyframes aparecer-inicio { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
+@media (max-width: 700px) { .cultivos { grid-template-columns: 1fr; } }
+@media (prefers-reduced-motion: reduce) { .cultivo { animation: none; transition: none; } .cultivo:hover { transform: none; } }

@@ -1,11 +1,11 @@
-// Parámetros de cada cultivo. La app se compila una vez por cultivo
-// (VITE_CULTIVO=cerezas | arandanos); todo lo demás es código compartido.
+// Parámetros de cada cultivo. La misma app sirve /cerezas y /arandanos:
+// el cultivo se toma de la ruta (o de ?cultivo= en desarrollo).
 //
 // "Unidad de pago" es lo que se multiplica por la tarifa:
 //   cerezas   → totes (columna Cantidad)
 //   arándanos → kilos (columna Peso Neto)
 
-const CULTIVOS = {
+export const CULTIVOS = {
   cerezas: {
     id: 'cerezas',
     nombre: 'Cerezas',
@@ -52,10 +52,15 @@ const CULTIVOS = {
   },
 };
 
-export const CULTIVO = CULTIVOS[import.meta.env.VITE_CULTIVO] || CULTIVOS.cerezas;
+function cultivoActual() {
+  const id = location.pathname.split('/')[1] || new URLSearchParams(location.search).get('cultivo');
+  return CULTIVOS[id] || CULTIVOS.cerezas;
+}
+
+export const CULTIVO = cultivoActual();
 
 /** Nombre de la colección de Firestore para este cultivo. */
-export const col = (nombre) => `${CULTIVO.prefijo}${nombre}`;
+export const col = (nombre, cultivo = CULTIVO) => `${cultivo.prefijo}${nombre}`;
 
 /** Redondeo para la unidad de pago (kilos con 2 decimales). */
 export const redondear = (x) => {

@@ -1,19 +1,69 @@
 {
-  "hosting": {
-    "site": "consultas-cerezas",
-    "public": "dist",
-    "ignore": [
-      "firebase.json",
-      "**/.*",
-      "**/node_modules/**"
-    ],
-    "rewrites": [
-      {
-        "source": "**",
-        "destination": "/index.html"
-      }
-    ]
-  },
+  "hosting": [
+    {
+      "site": "consultas-cosechas",
+      "public": "dist",
+      "ignore": [
+        "firebase.json",
+        "**/.*",
+        "**/node_modules/**"
+      ],
+      "rewrites": [
+        {
+          "source": "/cerezas",
+          "destination": "/app.html"
+        },
+        {
+          "source": "/cerezas/**",
+          "destination": "/app.html"
+        },
+        {
+          "source": "/arandanos",
+          "destination": "/app.html"
+        },
+        {
+          "source": "/arandanos/**",
+          "destination": "/app.html"
+        },
+        {
+          "source": "**",
+          "destination": "/index.html"
+        }
+      ]
+    },
+    {
+      "site": "consultas-cerezas",
+      "public": "redireccion",
+      "ignore": [
+        "firebase.json",
+        "**/.*",
+        "**/node_modules/**"
+      ],
+      "redirects": [
+        {
+          "source": "**",
+          "destination": "https://consultas-cosechas.web.app/cerezas",
+          "type": 302
+        }
+      ]
+    },
+    {
+      "site": "consultas-arandanos",
+      "public": "redireccion",
+      "ignore": [
+        "firebase.json",
+        "**/.*",
+        "**/node_modules/**"
+      ],
+      "redirects": [
+        {
+          "source": "**",
+          "destination": "https://consultas-cosechas.web.app/arandanos",
+          "type": 302
+        }
+      ]
+    }
+  ],
   "firestore": {
     "rules": "firestore.rules",
     "indexes": "firestore.indexes.json"

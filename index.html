@@ -3,14 +3,15 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title data-titulo>Consultas Cerezos</title>
+  <title>Consultas Cosechas</title>
   <link rel="stylesheet" href="/src/style.css" />
+  <link rel="stylesheet" href="/src/inicio.css" />
 </head>
-<body>
+<body class="pagina-inicio">
   <!-- Login -->
   <section id="vista-login" class="login" hidden>
     <form id="form-login" class="tarjeta login-caja">
-      <h1 data-titulo>Consultas Cerezos</h1>
+      <h1>Consultas Cosechas</h1>
       <label>Usuario <input id="login-usuario" autocomplete="username" required /></label>
       <label>Contraseña <input id="login-clave" type="password" autocomplete="current-password" required /></label>
       <button type="submit">Ingresar</button>
@@ -18,121 +19,31 @@
     </form>
   </section>
 
-  <!-- App -->
-  <div id="vista-app" hidden>
-    <header class="barra">
-      <strong data-titulo>Consultas Cerezos</strong>
-      <nav>
-        <button class="tab activo" data-tab="dash">Dashboard</button>
-        <button class="tab" data-tab="pago">Pago por trabajador</button>
-        <button class="tab" data-tab="carga">Cargar archivo</button>
-        <button class="tab" data-tab="config">Configuración</button>
-      </nav>
+  <!-- Selector de cultivo -->
+  <section id="vista-inicio" class="inicio" hidden>
+    <header class="inicio-cabecera">
+      <div>
+        <h1>Consultas Cosechas</h1>
+        <p>Elige el registro que quieres revisar.</p>
+      </div>
       <button id="btn-salir" class="secundario">Salir</button>
     </header>
+    <div class="cultivos">
+      <a class="cultivo cerezas" href="/cerezas">
+        <span class="icono" aria-hidden="true">🍒</span>
+        <h2>Cerezas</h2>
+        <p class="detalle" id="det-cerezas">Cargando…</p>
+        <span class="entrar">Entrar →</span>
+      </a>
+      <a class="cultivo arandanos" href="/arandanos">
+        <span class="icono" aria-hidden="true">🫐</span>
+        <h2>Arándanos</h2>
+        <p class="detalle" id="det-arandanos">Cargando…</p>
+        <span class="entrar">Entrar →</span>
+      </a>
+    </div>
+  </section>
 
-    <main>
-      <!-- Dashboard -->
-      <section id="tab-dash" class="panel dash">
-        <form id="d-filtros" class="filtros tarjeta">
-          <label>Desde <input type="date" id="d-desde" required /></label>
-          <label>Hasta <input type="date" id="d-hasta" required /></label>
-          <button type="submit">Aplicar</button>
-          <div class="rapidos">
-            <button type="button" class="secundario" data-rango="ultimo">Último día</button>
-            <button type="button" class="secundario" data-rango="7">7 días</button>
-            <button type="button" class="secundario" data-rango="30">30 días</button>
-            <button type="button" class="secundario" data-rango="temporada">Temporada</button>
-          </div>
-          <label>Contratista <select id="d-contratista"><option value="">Todos</option></select></label>
-          <label>Variedad <select id="d-variedad"><option value="">Todos</option></select></label>
-          <div id="d-chips" class="chips"></div>
-        </form>
-        <p id="d-estado" class="aviso"></p>
-        <div id="d-kpis" class="d-hero"></div>
-        <div class="d-grid">
-          <article class="d-card"><h3><span data-medida>Totes</span> por día y variedad</h3><div id="g-dias" class="g"></div></article>
-          <article class="d-card"><h3>Reparto por variedad <small>clic para filtrar</small></h3><div id="g-variedad" class="g"></div></article>
-          <article class="d-card"><h3><span data-medida>Totes</span> por contratista <small>clic para filtrar</small></h3><div id="g-contratista" class="g g-alto"></div></article>
-          <article class="d-card"><h3>Top 15 trabajadores</h3><div id="g-top" class="g g-alto"></div></article>
-          <article class="d-card"><h3>Ritmo de cosecha por hora</h3><div id="g-hora" class="g"></div></article>
-          <article class="d-card"><h3>Calendario <small>clic en un día para verlo solo</small></h3><div id="g-calendario" class="g"></div></article>
-        </div>
-      </section>
-
-      <!-- Pago por trabajador -->
-      <section id="tab-pago" class="panel" hidden>
-        <form id="form-consulta" class="filtros tarjeta">
-          <label>Desde <input type="date" id="f-desde" required /></label>
-          <label>Hasta <input type="date" id="f-hasta" required /></label>
-          <label>Contratista <select id="f-contratista"><option value="">Todos</option></select></label>
-          <label>Buscar <input id="f-buscar" placeholder="Trabajador o RUT" /></label>
-          <label class="check"><input type="checkbox" id="f-por-dia" /> Desglosar por día</label>
-          <button type="submit">Consultar</button>
-          <button type="button" id="btn-exportar" class="secundario" disabled>Exportar .xlsx</button>
-        </form>
-        <div id="kpis" class="kpis"></div>
-        <p id="pago-aviso" class="aviso"></p>
-        <div class="tabla-caja"><table id="tabla-pago"></table></div>
-      </section>
-
-      <!-- Carga -->
-      <section id="tab-carga" class="panel" hidden>
-        <div class="tarjeta">
-          <h2>Cargar archivo diario</h2>
-          <p>Archivo exportado del SGA (Producción <span data-cultivo>Cerezas</span>, <code>.xls</code>). Los registros se combinan por número de registro: los nuevos se agregan y los repetidos se actualizan, sin duplicar.</p>
-          <label id="zona-archivo" class="zona">
-            <input type="file" id="input-archivo" accept=".xls,.html,.htm" multiple />
-            <span>Arrastra aquí los archivos o haz clic para elegir</span>
-          </label>
-          <div id="carga-estado"></div>
-        </div>
-        <div class="tarjeta">
-          <h2>Días cargados</h2>
-          <div class="acciones">
-            <button type="button" id="btn-borrar-sel" class="peligro" disabled>Eliminar seleccionados</button>
-            <span class="separador"></span>
-            <label>Desde <input type="date" id="b-desde" /></label>
-            <label>Hasta <input type="date" id="b-hasta" /></label>
-            <button type="button" id="btn-borrar-rango" class="peligro">Eliminar rango</button>
-            <span class="separador"></span>
-            <button type="button" id="btn-borrar-todo" class="peligro">Eliminar todo</button>
-          </div>
-          <p id="borrar-estado" class="aviso"></p>
-          <div class="tabla-caja"><table id="tabla-cargas"></table></div>
-        </div>
-      </section>
-
-      <!-- Configuración -->
-      <section id="tab-config" class="panel" hidden>
-        <div class="tarjeta">
-          <h2>Variedades y tarifas <span data-unidad-tarifa>por tote</span></h2>
-          <p class="aviso">Prioridad: domingo/feriado (todo el día) → desde la hora indicada → normal. Si una tarifa especial está vacía, se usa la normal.</p>
-          <label class="en-linea">Tarifa de horario desde las <input type="time" id="cfg-horario" /> <span class="aviso">(vacío = sin tarifa de horario)</span></label>
-          <table id="tabla-variedades" class="editable"></table>
-          <div class="acciones">
-            <button type="button" id="btn-add-variedad" class="secundario">+ Variedad</button>
-            <button type="button" id="btn-copiar-tarifas" class="secundario">Copiar tarifas de la primera fila a todas</button>
-          </div>
-        </div>
-        <div class="tarjeta">
-          <h2>Feriados</h2>
-          <p class="aviso">Los domingos se consideran festivos automáticamente. Agrega aquí los feriados.</p>
-          <table id="tabla-feriados" class="editable"></table>
-          <button type="button" id="btn-add-feriado" class="secundario">+ Feriado</button>
-        </div>
-        <div class="tarjeta">
-          <h2>Piso diario</h2>
-          <p>Monto mínimo a pagar por trabajador en la fecha indicada (aplica a todos los cuarteles).</p>
-          <table id="tabla-pisos" class="editable"></table>
-          <button type="button" id="btn-add-piso" class="secundario">+ Piso</button>
-        </div>
-        <button type="button" id="btn-guardar-config">Guardar configuración</button>
-        <span id="config-estado" class="aviso"></span>
-      </section>
-    </main>
-  </div>
-
-  <script type="module" src="/src/main.js"></script>
+  <script type="module" src="/src/inicio.js"></script>
 </body>
 </html>

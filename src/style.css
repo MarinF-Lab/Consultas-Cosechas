@@ -41,6 +41,8 @@ label.check { flex-direction: row; align-items: center; }
   background: #fff; border-bottom: 1px solid var(--borde); position: sticky; top: 0; z-index: 5;
 }
 .barra strong { color: var(--rojo); }
+.barra a.inicio { color: var(--suave); text-decoration: none; font-size: .9rem; padding: .3rem .5rem; border-radius: 6px; }
+.barra a.inicio:hover { background: var(--gris); color: var(--texto); }
 .barra nav { display: flex; gap: .25rem; flex: 1; flex-wrap: wrap; }
 .tab { background: transparent; color: var(--texto); }
 .tab.activo { background: var(--rojo-claro); color: var(--rojo); font-weight: 600; }

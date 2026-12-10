@@ -1,39 +1,50 @@
-# Consultas Cerezos
+# Consultas Cosechas
 
-App web para cargar los archivos diarios de producción del SGA y calcular el **pago por trabajador**.
+App web para cargar los archivos diarios de producción del SGA y calcular el **pago por trabajador**
+de **cerezas** y **arándanos**.
+
+Publicada en: **https://consultas-cosechas.web.app**
+
+- `/` — inicio de sesión y acceso a cada cultivo (último día cargado y total de la temporada).
+- `/cerezas` — app de cerezas (pago por **tote**).
+- `/arandanos` — app de arándanos (pago por **kilo**; muestra también bandejas).
+- `consultas-cerezas.web.app` y `consultas-arandanos.web.app` redirigen a su sección.
+
+Las dos apps comparten el mismo código (`app.html` + `src/`); el cultivo se toma de la ruta
+(en desarrollo también sirve `?cultivo=arandanos`). Sus parámetros están en `src/cultivo.js`.
 
 ## Dashboard
-Pestaña inicial con gráficos animados (ECharts, cargado bajo demanda): indicadores con comparación
-contra el periodo anterior, totes por día y variedad, reparto por variedad, contratistas, top 15
-trabajadores, mapa de calor día × hora, ritmo por hora y calendario de la temporada.
-Clic en la dona o en un contratista para filtrar. Lee solo `cargas/{fecha}.stats` (liviano).
+Indicadores con comparación contra el periodo anterior, cosecha por día y variedad, reparto por
+variedad, contratistas, top 15 trabajadores, ritmo por hora y calendario. Clic en la dona, en un
+contratista o en un día para filtrar. Lee solo los `stats` livianos de cada día.
 
 ## Regla de pago
-- Cada variedad (Kordia, Lapins, Regina…) tiene tres tarifas por tote: **normal**, **horario** (desde una hora configurable) y **domingo/feriado**.
+- Cada variedad tiene tres tarifas (por tote o por kilo): **normal**, **horario** (desde una hora
+  configurable) y **domingo/feriado**. Botón para copiar la tarifa de la primera fila a todas.
 - Prioridad: domingo/feriado (todo el día) → horario → normal. Una tarifa especial vacía usa la normal.
-- Pago del día = Σ totes × tarifa aplicable.
-- Si la fecha tiene **piso**, cada trabajador recibe como mínimo ese monto ese día (todos los cuarteles).
+- Pago del día = Σ unidades × tarifa aplicable (kilos con 2 decimales en arándanos).
+- Si la fecha tiene **piso**, cada trabajador recibe como mínimo ese monto ese día.
 - En un rango de fechas el piso se evalúa día a día y luego se suma.
 
 ## Datos (Firestore)
+Cerezas usa `config`, `dias`, `cargas`; arándanos usa las mismas colecciones con prefijo `arandanos_`.
 - `config/general`: variedades (tarifas, cuarteles), hora de tarifa horario, feriados y pisos por fecha.
 - `dias/{AAAA-MM-DD}`: resumen del día por contratista/trabajador/variedad.
 - `dias/{fecha}/lotes/{000}`: detalle completo en bloques de 500 filas.
-- `cargas/{AAAA-MM-DD}`: metadatos livianos y `stats` (contratista × variedad × hora, totes por trabajador) para el dashboard.
+- `cargas/{AAAA-MM-DD}`: metadatos livianos y `stats` para el dashboard.
 
-Al cargar, los registros se **combinan por número de registro**: nuevos se agregan, repetidos se actualizan
-(nunca se duplica). Se pueden eliminar días seleccionados, un rango o todo; la configuración no se borra.
+Al cargar, los registros se **combinan por número de registro**: nuevos se agregan, repetidos se
+actualizan (nunca se duplica). Se pueden eliminar días seleccionados, un rango o todo; la
+configuración no se borra.
 
 ## Desarrollo
 ```bash
 npm install
-npm run dev      # servidor local
+npm run dev      # http://localhost:5173/ (inicio), /cerezas, /arandanos
 npm run build    # genera dist/
-firebase deploy  # hosting + reglas de Firestore + auth
+firebase deploy  # hosting (3 sitios) + reglas de Firestore + auth
 ```
 
-Publicada en: https://consultas-cerezas.web.app
-
 ## Acceso
-Un único usuario (`ALAMOCAF`). Internamente se usa la cuenta `alamocaf@consultas-cerezas.app`
-con la clave `cerezas-<contraseña>` (Firebase exige mínimo 6 caracteres).
+Un único usuario (`ALAMOCAF`) para ambos cultivos. Internamente se usa la cuenta
+`alamocaf@consultas-cerezas.app` con la clave `cerezas-<contraseña>` (Firebase exige mínimo 6 caracteres).

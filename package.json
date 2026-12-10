@@ -1,7 +1,7 @@
 {
-  "name": "consultas-cerezos",
+  "name": "consultas-cosechas",
   "version": "1.0.0",
-  "description": "",
+  "description": "Pago por trabajador y dashboard de cosechas (cerezas y arándanos)",
   "scripts": {
     "dev": "vite",
     "build": "vite build",
@@ -9,15 +9,15 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/MarinF-Lab/Consultas-Cerezos.git"
+    "url": "git+https://github.com/MarinF-Lab/Consultas-Cosechas.git"
   },
   "keywords": [],
   "author": "",
   "license": "ISC",
   "bugs": {
-    "url": "https://github.com/MarinF-Lab/Consultas-Cerezos/issues"
+    "url": "https://github.com/MarinF-Lab/Consultas-Cosechas/issues"
   },
-  "homepage": "https://github.com/MarinF-Lab/Consultas-Cerezos#readme",
+  "homepage": "https://github.com/MarinF-Lab/Consultas-Cosechas#readme",
   "dependencies": {
     "echarts": "^6.1.0",
     "firebase": "^13.5.0",
