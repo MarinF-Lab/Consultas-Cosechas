@@ -70,7 +70,7 @@ const EJE = {
 const EJE_VALOR = { type: 'value', ...EJE, axisLabel: { ...EJE.axisLabel, formatter: (v) => fmtN.format(v) } };
 
 // ---------- Estado ----------
-let ctx = null; // { config, alFiltrar }
+let ctx = null; // { config, alFiltrar, abrirFicha }
 let dias = [];       // días del rango (con stats)
 let diasPrevios = []; // periodo anterior de igual largo
 let temporada = [];  // fechas de todos los días cargados (para el calendario)
@@ -196,7 +196,7 @@ function agregar(lista) {
     for (const x of d.stats.trab.filter(pasa)) {
       if (x.n === SIN_ASIGNAR) continue;
       const k = `${x.n}|${x.c}|${x.r}`;
-      const a = r.trab.get(k) || r.trab.set(k, { n: x.n, c: x.c, t: 0, kg: 0, q: 0 }).get(k);
+      const a = r.trab.get(k) || r.trab.set(k, { n: x.n, c: x.c, r: x.r, t: 0, kg: 0, q: 0 }).get(k);
       a.t += x[M]; a.kg += x.kg; a.q += x.t;
       trabHoy.add(k);
     }
@@ -419,8 +419,15 @@ function renderTop(a) {
       itemStyle: { borderRadius: 8 },
       label: { show: true, position: 'right', color: TEXTO, fontWeight: 600, formatter: (x) => fmt1.format(x.value) },
       animationDelay: (idx) => (n - idx) * 60,
+      cursor: 'pointer',
     }],
   }, { notMerge: true });
+  const g = grafico('#g-top');
+  g.off('click');
+  g.on('click', (e) => {
+    const t = top[e.dataIndex];
+    if (t) ctx.abrirFicha?.({ trabajador: t.n, contratista: t.c, rut: t.r }, filtro.desde, filtro.hasta);
+  });
 }
 
 function renderHora(a) {

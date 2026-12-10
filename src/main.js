@@ -5,6 +5,8 @@ import { agruparPorFecha, calcularPagoDia, consolidarPeriodo, esFestivo, cambios
 import {
   leerConfig, guardarConfig, guardarVariedades, guardarDia, eliminarDias, fechasCargadas, leerDias, listarCargas,
 } from './datos.js';
+import { calcularRango } from './rangos.js';
+import { iniciarFicha, abrirFicha, olvidarDetalles } from './ficha.js';
 
 const $ = (sel) => document.querySelector(sel);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -35,6 +37,9 @@ document.querySelectorAll('[data-unidad-tarifa]').forEach((el) => { el.textConte
 let config = { variedades: [], horario: { desde: '' }, feriados: [], pisos: {}, cambiosTarifa: [] };
 let configLista = null; // promesa: la configuración ya se leyó de Firestore
 let ultimoResultado = null; // { filas, variedades, desde, hasta, porDia, diasCargados }
+let filasVisibles = [];     // filas de la tabla de pago, en el orden mostrado
+
+iniciarFicha({ config: () => config });
 
 // ---------- Sesión ----------
 // El inicio de sesión está en la página principal; sin sesión se vuelve allí.
@@ -61,9 +66,10 @@ async function iniciarApp() {
   await configLista;
   const cargas = await listarCargas(1);
   const fecha = cargas[0]?.fecha || new Date().toISOString().slice(0, 10);
+  abrirDashboard();
+  if (rangoPagoElegido) return; // el usuario ya eligió fechas mientras cargaba
   $('#f-desde').value = fecha;
   $('#f-hasta').value = fecha;
-  abrirDashboard();
   if (cargas.length) await consultar();
   else $('#pago-aviso').textContent = 'Aún no hay días cargados. Ve a "Cargar archivo".';
 }
@@ -74,7 +80,7 @@ async function abrirDashboard() {
   try {
     dashboard ||= await import('./dashboard.js');
     await configLista;
-    await dashboard.iniciarDashboard({ config });
+    await dashboard.iniciarDashboard({ config, abrirFicha });
     dashboard.redimensionar();
   } catch (err) {
     console.error(err);
@@ -86,6 +92,23 @@ async function abrirDashboard() {
 $('#form-consulta').addEventListener('submit', (e) => { e.preventDefault(); consultar(); });
 ['#f-contratista', '#f-buscar'].forEach((s) => $(s).addEventListener('input', () => ultimoResultado && renderPago()));
 $('#f-por-dia').addEventListener('change', () => consultar());
+let rangoPagoElegido = false;
+['#f-desde', '#f-hasta'].forEach((sel) => $(sel).addEventListener('change', () => { rangoPagoElegido = true; }));
+document.querySelectorAll('[data-rango-pago]').forEach((b) => b.addEventListener('click', async () => {
+  rangoPagoElegido = true;
+  const r = await calcularRango(b.dataset.rangoPago);
+  $('#f-desde').value = r.desde;
+  $('#f-hasta').value = r.hasta;
+  consultar();
+}));
+// Clic en un trabajador → ficha con su detalle.
+$('#tabla-pago').addEventListener('click', (e) => {
+  const f = filasVisibles[e.target.closest('tbody tr[data-i]')?.dataset.i];
+  if (f) abrirFicha(f, ultimoResultado.desde, ultimoResultado.hasta);
+});
+$('#tabla-pago').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' && e.target.matches('tr[data-i]')) e.target.click();
+});
 
 async function consultar() {
   const desde = $('#f-desde').value;
@@ -177,7 +200,8 @@ function renderPago() {
     return esc(val);
   };
   const th = cols.map((c) => `<th class="${c.n ? 'num' : ''}">${esc(c.t)}</th>`).join('');
-  const cuerpo = filas.map((f) => `<tr class="${f.trabajador === SIN_ASIGNAR ? 'sin-asignar' : ''}">${
+  filasVisibles = filas;
+  const cuerpo = filas.map((f, i) => `<tr ${f.trabajador === SIN_ASIGNAR ? 'class="sin-asignar"' : `class="clicable" data-i="${i}" tabindex="0" title="Ver ficha de ${esc(f.trabajador)}"`}>${
     cols.map((c) => `<td class="${c.n ? 'num' : ''}">${celda(c, f)}</td>`).join('')}</tr>`).join('');
   const primeraNum = cols.findIndex((c) => c.n);
   const pie = filas.length ? `<tr class="total"><td colspan="${primeraNum}">Total</td>${
@@ -266,6 +290,7 @@ async function procesarArchivos(archivos) {
       log(`❌ <b>${esc(archivo.name)}</b>: ${esc(err.message)}`);
     }
   }
+  olvidarDetalles();
   renderCargas();
 }
 
@@ -325,6 +350,7 @@ async function borrar(fechas, descripcion) {
   } catch (err) {
     $('#borrar-estado').textContent = `❌ ${err.message}`;
   }
+  olvidarDetalles();
   await renderCargas();
   if (ultimoResultado) consultar();
 }

@@ -17,7 +17,10 @@
 .cultivo.arandanos { background: linear-gradient(135deg, #272a6e, #3b3f9e 50%, #5b5fd0); box-shadow: 0 16px 36px -18px rgba(39, 42, 110, .7); }
 .cultivo:hover, .cultivo:focus-visible { transform: translateY(-4px); }
 .cultivo:focus-visible { outline: 3px solid #fff; outline-offset: -6px; }
-.cultivo .icono { font-size: 2.6rem; line-height: 1; }
+.cultivo .icono {
+  width: 64px; height: 64px; padding: 6px; border-radius: 18px; background: rgba(255,255,255,.95);
+  box-shadow: 0 6px 16px -6px rgba(0,0,0,.35); flex: 0 0 auto;
+}
 .cultivo h2 { margin: .4rem 0 0; font-size: 1.6rem; }
 .cultivo .detalle { margin: 0; flex: 1; font-size: .95rem; line-height: 1.5; opacity: .92; }
 .cultivo .detalle b { font-size: 1.25rem; }

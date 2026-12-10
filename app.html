@@ -43,7 +43,7 @@
           <article class="d-card"><h3><span data-medida>Totes</span> por día y variedad</h3><div id="g-dias" class="g"></div></article>
           <article class="d-card"><h3>Reparto por variedad <small>clic para filtrar</small></h3><div id="g-variedad" class="g"></div></article>
           <article class="d-card"><h3><span data-medida>Totes</span> por contratista <small>clic para filtrar</small></h3><div id="g-contratista" class="g g-alto"></div></article>
-          <article class="d-card"><h3>Top 15 trabajadores</h3><div id="g-top" class="g g-alto"></div></article>
+          <article class="d-card"><h3>Top 15 trabajadores <small>clic para ver su ficha</small></h3><div id="g-top" class="g g-alto"></div></article>
           <article class="d-card"><h3>Ritmo de cosecha por hora</h3><div id="g-hora" class="g"></div></article>
           <article class="d-card"><h3>Calendario <small>clic en un día para verlo solo</small></h3><div id="g-calendario" class="g"></div></article>
         </div>
@@ -59,7 +59,16 @@
           <label class="check"><input type="checkbox" id="f-por-dia" /> Desglosar por día</label>
           <button type="submit">Consultar</button>
           <button type="button" id="btn-exportar" class="secundario" disabled>Exportar .xlsx</button>
+          <div class="rapidos">
+            <button type="button" class="secundario" data-rango-pago="ultimo">Último día</button>
+            <button type="button" class="secundario" data-rango-pago="7">7 días</button>
+            <button type="button" class="secundario" data-rango-pago="30">30 días</button>
+            <button type="button" class="secundario" data-rango-pago="semana">Esta semana</button>
+            <button type="button" class="secundario" data-rango-pago="semana-ant">Semana anterior</button>
+            <button type="button" class="secundario" data-rango-pago="temporada">Temporada</button>
+          </div>
         </form>
+        <p class="aviso pista">Toca un trabajador para ver su ficha con el detalle de entregas.</p>
         <div id="kpis" class="kpis"></div>
         <p id="pago-aviso" class="aviso"></p>
         <div class="tabla-caja"><table id="tabla-pago"></table></div>
@@ -127,6 +136,37 @@
       </section>
     </main>
   </div>
+
+  <!-- Ficha del trabajador -->
+  <dialog id="ficha" aria-labelledby="ficha-nombre">
+    <div class="ficha-caja">
+      <header class="ficha-cab">
+        <div>
+          <h2 id="ficha-nombre"></h2>
+          <p id="ficha-sub" class="aviso"></p>
+        </div>
+        <button type="button" id="ficha-cerrar" class="cerrar" aria-label="Cerrar">✕</button>
+      </header>
+      <form id="ficha-filtros" class="filtros">
+        <label>Desde <input type="date" id="fi-desde" required /></label>
+        <label>Hasta <input type="date" id="fi-hasta" required /></label>
+        <button type="submit">Ver</button>
+        <button type="button" id="ficha-exportar" class="secundario" disabled>Exportar .xlsx</button>
+        <div class="rapidos">
+          <button type="button" class="secundario" data-rango-ficha="ultimo">Último día</button>
+          <button type="button" class="secundario" data-rango-ficha="7">7 días</button>
+          <button type="button" class="secundario" data-rango-ficha="30">30 días</button>
+          <button type="button" class="secundario" data-rango-ficha="semana">Esta semana</button>
+          <button type="button" class="secundario" data-rango-ficha="semana-ant">Semana anterior</button>
+          <button type="button" class="secundario" data-rango-ficha="temporada">Temporada</button>
+        </div>
+      </form>
+      <div id="ficha-kpis" class="kpis"></div>
+      <p id="ficha-aviso" class="aviso"></p>
+      <div id="ficha-grafico" class="ficha-grafico"></div>
+      <div class="tabla-caja"><table id="ficha-tabla"></table></div>
+    </div>
+  </dialog>
 
   <script type="module" src="/src/main.js"></script>
 </body>
