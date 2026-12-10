@@ -22,6 +22,10 @@ contratista o en un día para filtrar. Lee solo los `stats` livianos de cada dí
 - Cada variedad tiene tres tarifas (por tote o por kilo): **normal**, **horario** (desde una hora
   configurable) y **domingo/feriado**. Botón para copiar la tarifa de la primera fila a todas.
 - Prioridad: domingo/feriado (todo el día) → horario → normal. Una tarifa especial vacía usa la normal.
+- **Cambios de tarifa con fecha**: la tabla de variedades es la tarifa inicial; cada cambio
+  (desde una fecha, para una variedad o "Todas") rige desde ese día en adelante. Un campo vacío en
+  un cambio mantiene el valor anterior. Cada día se paga con la tarifa vigente ese día, y la tabla
+  de pago avisa cuando el rango consultado incluye un cambio de precio.
 - Pago del día = Σ unidades × tarifa aplicable (kilos con 2 decimales en arándanos).
 - Si la fecha tiene **piso**, cada trabajador recibe como mínimo ese monto ese día.
 - En un rango de fechas el piso se evalúa día a día y luego se suma.

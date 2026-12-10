@@ -95,7 +95,7 @@
       <!-- Configuración -->
       <section id="tab-config" class="panel" hidden>
         <div class="tarjeta">
-          <h2>Variedades y tarifas <span data-unidad-tarifa>por tote</span></h2>
+          <h2>Variedades y tarifas iniciales <span data-unidad-tarifa>por tote</span></h2>
           <p class="aviso">Prioridad: domingo/feriado (todo el día) → desde la hora indicada → normal. Si una tarifa especial está vacía, se usa la normal.</p>
           <label class="en-linea">Tarifa de horario desde las <input type="time" id="cfg-horario" /> <span class="aviso">(vacío = sin tarifa de horario)</span></label>
           <table id="tabla-variedades" class="editable"></table>
@@ -103,6 +103,12 @@
             <button type="button" id="btn-add-variedad" class="secundario">+ Variedad</button>
             <button type="button" id="btn-copiar-tarifas" class="secundario">Copiar tarifas de la primera fila a todas</button>
           </div>
+        </div>
+        <div class="tarjeta">
+          <h2>Cambios de tarifa</h2>
+          <p class="aviso">Desde la fecha indicada se usan estas tarifas, para una variedad o para todas. Un campo vacío mantiene el valor anterior. Los días previos se siguen pagando con la tarifa que tenían.</p>
+          <table id="tabla-cambios" class="editable"></table>
+          <button type="button" id="btn-add-cambio" class="secundario">+ Cambio de tarifa</button>
         </div>
         <div class="tarjeta">
           <h2>Feriados</h2>

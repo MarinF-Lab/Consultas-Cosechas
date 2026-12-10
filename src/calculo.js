@@ -59,6 +59,48 @@ export function esFestivo(fecha, config) {
  *   3. Si no, tarifa normal.
  * Una tarifa especial vacía o 0 cae en la normal.
  */
+export const TODAS = 'Todas';
+const CAMPOS_TARIFA = ['tarifa', 'tarifaHorario', 'tarifaFestivo'];
+
+/**
+ * Tarifas vigentes de una variedad en una fecha.
+ * Parte de la tarifa inicial (tabla de variedades) y aplica, en orden de fecha,
+ * cada cambio con "desde" <= fecha que corresponda a esa variedad o a "Todas".
+ * Un campo vacío (null) en un cambio mantiene el valor anterior.
+ */
+export function tarifasVigentes(variedad, fecha, config) {
+  const t = Object.fromEntries(CAMPOS_TARIFA.map((k) => [k, Number(variedad[k]) || 0]));
+  const cambios = (config.cambiosTarifa || [])
+    .filter((c) => c.desde && c.desde <= fecha && (c.variedad === TODAS || c.variedad === variedad.nombre))
+    // misma fecha: primero "Todas" y luego el de la variedad, que manda
+    .sort((a, b) => a.desde.localeCompare(b.desde) || (a.variedad === TODAS ? -1 : 1) - (b.variedad === TODAS ? -1 : 1));
+  for (const c of cambios) {
+    for (const k of CAMPOS_TARIFA) if (c[k] !== null && c[k] !== undefined && c[k] !== '') t[k] = Number(c[k]) || 0;
+  }
+  return { ...variedad, ...t };
+}
+
+/**
+ * Cambios de precio que ocurren dentro de un rango (para avisar en el pago).
+ * @returns {{variedad:string, desde:string, antes:object, despues:object}[]}
+ */
+export function cambiosEnRango(config, desde, hasta, variedades) {
+  const fechas = [...new Set((config.cambiosTarifa || []).map((c) => c.desde))]
+    .filter((f) => f && f > desde && f <= hasta).sort();
+  const res = [];
+  for (const f of fechas) {
+    const previo = new Date(`${f}T12:00:00`);
+    previo.setDate(previo.getDate() - 1);
+    const fPrev = previo.toISOString().slice(0, 10);
+    for (const v of (config.variedades || []).filter((x) => !variedades || variedades.includes(x.nombre))) {
+      const antes = tarifasVigentes(v, fPrev, config);
+      const despues = tarifasVigentes(v, f, config);
+      if (CAMPOS_TARIFA.some((k) => antes[k] !== despues[k])) res.push({ variedad: v.nombre, desde: f, antes, despues });
+    }
+  }
+  return res;
+}
+
 function tarifaDe(variedad, festivo, hhmm, config) {
   const v = variedad;
   const normal = Number(v.tarifa) || 0;
@@ -78,7 +120,7 @@ export const totalDe = (valor) => Object.values(porHoraDe(valor)).reduce((s, n) 
  * es menor, se paga el piso (solo a trabajadores identificados).
  */
 export function calcularPagoDia(resumen, fecha, config) {
-  const variedades = Object.fromEntries((config.variedades || []).map((v) => [v.nombre, v]));
+  const variedades = Object.fromEntries((config.variedades || []).map((v) => [v.nombre, tarifasVigentes(v, fecha, config)]));
   const piso = Number(config.pisos?.[fecha]) || 0;
   const festivo = esFestivo(fecha, config);
 

@@ -71,7 +71,7 @@ tfoot td { position: sticky; bottom: 0; z-index: 1; background: #f3f5f8; border-
 .etiqueta.alerta { background: #fff1e6; color: #b54708; }
 
 table.editable td { white-space: normal; }
-table.editable input { width: 100%; }
+table.editable input, table.editable select { width: 100%; }
 
 .zona {
   border: 2px dashed var(--borde); border-radius: 10px; padding: 2rem; text-align: center;

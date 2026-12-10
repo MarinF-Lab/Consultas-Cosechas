@@ -1,7 +1,8 @@
 // Acceso a Firestore.
 //
 // Estructura (en arándanos, cada colección lleva el prefijo "arandanos_"):
-//   config/general  { variedades: [{nombre, tarifa, tarifaHorario, tarifaFestivo, cuarteles[]}],
+//   config/general  { variedades: [{nombre, tarifa, tarifaHorario, tarifaFestivo, cuarteles[]}],  (tarifas iniciales)
+//                     cambiosTarifa: [{desde, variedad|"Todas", tarifa, tarifaHorario, tarifaFestivo}],  (null = sin cambio)
 //                     horario: {desde: "HH:MM"}, feriados: ["YYYY-MM-DD"], pisos: {"YYYY-MM-DD": monto} }
 //   dias/{YYYY-MM-DD}          { fecha, archivos[], registros, totes, lotes, cargadoEn, resumen: [...] }
 //   dias/{fecha}/lotes/{000}   { filas: [...] }  detalle en bloques de 500 filas
@@ -33,6 +34,7 @@ export async function leerConfig() {
     horario: data.horario || { desde: '' },
     feriados: data.feriados || FERIADOS_INICIALES,
     pisos: data.pisos || {},
+    cambiosTarifa: data.cambiosTarifa || [],
   };
 }
 
@@ -42,6 +44,7 @@ export async function guardarConfig(config) {
     horario: config.horario,
     feriados: config.feriados,
     pisos: config.pisos,
+    cambiosTarifa: config.cambiosTarifa || [],
     actualizadoEn: serverTimestamp(),
   });
 }

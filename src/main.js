@@ -1,7 +1,7 @@
 import { alCambiarSesion } from './sesion.js';
 import { CULTIVO, redondear } from './cultivo.js';
 import { parsearArchivoSGA } from './parser.js';
-import { agruparPorFecha, calcularPagoDia, consolidarPeriodo, esFestivo, SIN_ASIGNAR } from './calculo.js';
+import { agruparPorFecha, calcularPagoDia, consolidarPeriodo, esFestivo, cambiosEnRango, SIN_ASIGNAR, TODAS } from './calculo.js';
 import {
   leerConfig, guardarConfig, guardarVariedades, guardarDia, eliminarDias, fechasCargadas, leerDias, listarCargas,
 } from './datos.js';
@@ -32,7 +32,7 @@ document.querySelectorAll('[data-unidad-tarifa]').forEach((el) => { el.textConte
   r.setProperty('--hero-sombra', c.sombra);
 }
 
-let config = { variedades: [], horario: { desde: '' }, feriados: [], pisos: {} };
+let config = { variedades: [], horario: { desde: '' }, feriados: [], pisos: {}, cambiosTarifa: [] };
 let configLista = null; // promesa: la configuración ya se leyó de Firestore
 let ultimoResultado = null; // { filas, variedades, desde, hasta, porDia, diasCargados }
 
@@ -165,6 +165,7 @@ function renderPago() {
   if (sinTarifa.length) avisos.push(`⚠ Variedades sin tarifa configurada: ${sinTarifa.join(', ')} (tarifa $0). Complétalas en Configuración.`);
   const sinAsignar = filas.filter((f) => f.trabajador === SIN_ASIGNAR).reduce((s, f) => s + f.totalTotes, 0);
   if (sinAsignar) avisos.push(`⚠ ${fmtN.format(sinAsignar)} ${U.unidad} sin trabajador asignado (marcados en amarillo).`);
+  for (const c of cambiosEnRango(config, desde, hasta, variedades)) avisos.push(`Cambio de tarifa ${textoCambio(c)}.`);
   const festivos = diasCargados.filter((d) => esFestivoUI(d));
   if (festivos.length) avisos.push(`Días festivos en el periodo: ${festivos.map((d) => `${fmtFecha(d)} (${diaSemana(d)})`).join(', ')}.`);
   $('#pago-aviso').textContent = avisos.join('  ');
@@ -192,6 +193,15 @@ function renderPago() {
 
 const esFestivoUI = (fecha) => esFestivo(fecha, config);
 
+/** "Suzi Blue desde 05-12: normal $300 → $350" */
+function textoCambio(c) {
+  const nombres = { tarifa: 'normal', tarifaHorario: 'horario', tarifaFestivo: 'domingo/feriado' };
+  const partes = Object.entries(nombres)
+    .filter(([k]) => c.antes[k] !== c.despues[k])
+    .map(([k, n]) => `${n} ${fmt$(c.antes[k])} → ${fmt$(c.despues[k])}`);
+  return `${c.variedad} desde ${fmtFecha(c.desde).slice(0, 5)}: ${partes.join(', ')}`;
+}
+
 $('#btn-exportar').addEventListener('click', async () => {
   const { variedades, porDia, desde, hasta } = ultimoResultado;
   const filas = filasFiltradas();
@@ -204,7 +214,10 @@ $('#btn-exportar').addEventListener('click', async () => {
     ['Contratista', $('#f-contratista').value || 'Todos'],
     [`Total ${U.unidad}`, redondear(suma('totalTotes')), 'Total a pagar', Math.round(suma('pagoTotal'))],
     ['Tarifa horario desde', config.horario?.desde || '—'],
-    ...config.variedades.map((v) => [`Tarifas ${v.nombre}`, `Normal ${v.tarifa || 0}`, `Horario ${v.tarifaHorario || '—'}`, `Festivo ${v.tarifaFestivo || '—'}`]),
+    ...config.variedades.map((v) => [`Tarifas iniciales ${v.nombre}`, `Normal ${v.tarifa || 0}`, `Horario ${v.tarifaHorario || '—'}`, `Festivo ${v.tarifaFestivo || '—'}`]),
+    ...[...(config.cambiosTarifa || [])].sort((a, b) => a.desde.localeCompare(b.desde)).map((c) => [
+      `Cambio desde ${fmtFecha(c.desde)} (${c.variedad})`,
+      `Normal ${c.tarifa ?? '='}`, `Horario ${c.tarifaHorario ?? '='}`, `Festivo ${c.tarifaFestivo ?? '='}`]),
     [],
     cols.map((c) => negrita(c.t)),
     ...filas.map((f) => cols.map((c) => {
@@ -341,6 +354,19 @@ $('#btn-borrar-todo').addEventListener('click', async () => {
 // ---------- Configuración ----------
 const inputNum = (k, val) => `<input data-k="${k}" type="number" min="0" step="any" value="${val ? esc(val) : ''}" />`;
 const btnQuitar = '<button type="button" class="peligro" data-quitar>Quitar</button>';
+// En cambios de tarifa el vacío significa "sin cambio" (distinto de 0).
+const inputCambio = (k, val) => `<input data-k="${k}" type="number" min="0" step="any" placeholder="sin cambio" value="${val === null || val === undefined ? '' : esc(val)}" />`;
+function filaCambio(c = {}) {
+  const opciones = [TODAS, ...config.variedades.map((v) => v.nombre)];
+  if (c.variedad && !opciones.includes(c.variedad)) opciones.push(c.variedad);
+  return `<tr>
+    <td data-et="Desde"><input data-k="desde" type="date" value="${esc(c.desde || '')}" /></td>
+    <td data-et="Variedad"><select data-k="variedad">${opciones.map((o) => `<option${o === (c.variedad || TODAS) ? ' selected' : ''}>${esc(o)}</option>`).join('')}</select></td>
+    <td data-et="Tarifa normal ($)">${inputCambio('tarifa', c.tarifa)}</td>
+    <td data-et="Tarifa horario ($)">${inputCambio('tarifaHorario', c.tarifaHorario)}</td>
+    <td data-et="Tarifa domingo/feriado ($)">${inputCambio('tarifaFestivo', c.tarifaFestivo)}</td>
+    <td>${btnQuitar}</td></tr>`;
+}
 
 function renderConfig() {
   $('#cfg-horario').value = config.horario?.desde || '';
@@ -353,6 +379,10 @@ function renderConfig() {
       <td data-et="Tarifa domingo/feriado ($)">${inputNum('tarifaFestivo', v.tarifaFestivo)}</td>
       <td data-et="Cuarteles"><input data-k="cuarteles" value="${esc((v.cuarteles || []).join(', '))}" /></td>
       <td>${btnQuitar}</td></tr>`).join('')}</tbody>`;
+
+  $('#tabla-cambios').innerHTML = `<thead><tr><th>Desde</th><th>Variedad</th><th>Tarifa normal ($)</th><th>Tarifa horario ($)</th>
+    <th>Tarifa domingo/feriado ($)</th><th></th></tr></thead><tbody>${
+    [...(config.cambiosTarifa || [])].sort((a, b) => b.desde.localeCompare(a.desde)).map(filaCambio).join('')}</tbody>`;
 
   $('#tabla-feriados').innerHTML = `<thead><tr><th>Fecha</th><th></th></tr></thead><tbody>${
     [...(config.feriados || [])].sort().map((f) => `<tr>
@@ -382,7 +412,15 @@ function leerFormularioConfig() {
     const m = Number(val(tr, 'monto')) || 0;
     if (f && m > 0) pisos[f] = m;
   });
-  return { variedades, horario: { desde: $('#cfg-horario').value || '' }, feriados, pisos };
+  const numONull = (v) => (v === '' ? null : Number(v) || 0);
+  const cambiosTarifa = [...$('#tabla-cambios').querySelectorAll('tbody tr')].map((tr) => ({
+    desde: val(tr, 'desde'),
+    variedad: val(tr, 'variedad'),
+    tarifa: numONull(val(tr, 'tarifa')),
+    tarifaHorario: numONull(val(tr, 'tarifaHorario')),
+    tarifaFestivo: numONull(val(tr, 'tarifaFestivo')),
+  })).filter((c) => c.desde && (c.tarifa !== null || c.tarifaHorario !== null || c.tarifaFestivo !== null));
+  return { variedades, horario: { desde: $('#cfg-horario').value || '' }, feriados, pisos, cambiosTarifa };
 }
 
 $('#btn-add-variedad').addEventListener('click', () => {
@@ -399,6 +437,9 @@ $('#btn-copiar-tarifas').addEventListener('click', () => {
     filas.slice(1).forEach((tr) => { tr.querySelector(`[data-k=${k}]`).value = valor; });
   }
   $('#config-estado').textContent = 'Tarifas copiadas a todas las variedades. Recuerda guardar.';
+});
+$('#btn-add-cambio').addEventListener('click', () => {
+  $('#tabla-cambios tbody').insertAdjacentHTML('afterbegin', filaCambio({ desde: $('#f-hasta').value }));
 });
 $('#btn-add-feriado').addEventListener('click', () => {
   $('#tabla-feriados tbody').insertAdjacentHTML('afterbegin', `<tr>
