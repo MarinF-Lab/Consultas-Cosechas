@@ -114,7 +114,7 @@ function renderPago() {
   const avisos = [];
   if (!diasCargados.length) avisos.push(`No hay días cargados entre ${fmtFecha(desde)} y ${fmtFecha(hasta)}.`);
   const sinTarifa = [...new Set(filas.flatMap((f) => f.sinTarifa))];
-  if (sinTarifa.length) avisos.push(`⚠ Variedades sin tarifa configurada: ${sinTarifa.join(', ')} (se pagan $0).`);
+  if (sinTarifa.length) avisos.push(`⚠ Variedades sin tarifa configurada: ${sinTarifa.join(', ')} (tarifa $0). Complétalas en Configuración.`);
   const sinAsignar = filas.filter((f) => f.trabajador === SIN_ASIGNAR).reduce((s, f) => s + f.totalTotes, 0);
   if (sinAsignar) avisos.push(`⚠ ${sinAsignar} totes sin trabajador asignado (marcados en amarillo).`);
   $('#pago-aviso').textContent = avisos.join('  ');

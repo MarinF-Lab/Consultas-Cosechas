@@ -39,7 +39,9 @@ export function agruparPorFecha(registros) {
  * y el pago es menor, se paga el piso (solo a trabajadores identificados).
  */
 export function calcularPagoDia(resumen, fecha, config) {
-  const tarifas = Object.fromEntries((config.variedades || []).map((v) => [v.nombre, Number(v.tarifa) || 0]));
+  const tarifas = Object.fromEntries(
+    (config.variedades || []).filter((v) => Number(v.tarifa) > 0).map((v) => [v.nombre, Number(v.tarifa)]),
+  );
   const piso = Number(config.pisos?.[fecha]) || 0;
   return resumen.map((f) => {
     let totalTotes = 0;

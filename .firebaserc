@@ -1,5 +1,7 @@
 {
   "projects": {
     "default": "consultas-cerezas"
-  }
+  },
+  "targets": {},
+  "etags": {}
 }

@@ -19,7 +19,11 @@ Volver a cargar un día reemplaza sus datos (no duplica).
 npm install
 npm run dev      # servidor local
 npm run build    # genera dist/
-firebase deploy  # hosting + reglas de Firestore
+firebase deploy  # hosting + reglas de Firestore + auth
+```
+
+Publicada en: https://consultas-cerezas.web.app
+```
 ```
 
 ## Acceso
