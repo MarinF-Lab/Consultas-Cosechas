@@ -50,13 +50,14 @@ main { padding: 1rem; max-width: 1400px; margin: 0 auto; }
 .kpi b { font-size: 1.35rem; font-variant-numeric: tabular-nums; }
 
 .tabla-caja { overflow: auto; max-height: 70vh; background: #fff; border: 1px solid var(--borde); border-radius: 10px; }
-table { border-collapse: collapse; width: 100%; font-size: .88rem; }
+table { border-collapse: separate; border-spacing: 0; width: 100%; font-size: .88rem; }
 th, td { padding: .45rem .6rem; border-bottom: 1px solid var(--borde); text-align: left; white-space: nowrap; }
 th { background: #fafbfc; position: sticky; top: 0; z-index: 1; }
 td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
 tr.sin-asignar td { background: #fff7e6; }
 tr.grupo td { background: var(--rojo-claro); font-weight: 600; }
 tr.total td { font-weight: 700; background: #fafbfc; }
+tfoot td { position: sticky; bottom: 0; z-index: 1; background: #f3f5f8; border-top: 2px solid var(--borde); }
 .etiqueta { font-size: .75rem; padding: .1rem .4rem; border-radius: 4px; background: #e7f5ec; color: #1a7f37; }
 .etiqueta.alerta { background: #fff1e6; color: #b54708; }
 
@@ -119,7 +120,7 @@ label.en-linea { flex-direction: row; align-items: center; gap: .5rem; margin-bo
 .d-card h3 small { font-weight: 400; color: var(--suave); font-size: .75rem; margin-left: .4rem; }
 .g { height: 300px; width: 100%; }
 .g-alto { height: 380px; }
-#g-calendario { height: 230px; }
+#g-calendario { height: 230px; cursor: pointer; }
 
 @keyframes aparecer { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
 @media (max-width: 900px) { .d-grid { grid-template-columns: 1fr; } }

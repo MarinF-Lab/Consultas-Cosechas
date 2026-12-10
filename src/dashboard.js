@@ -1,6 +1,6 @@
 // Dashboard de cosecha: gráficos animados con ECharts (se carga solo al abrir la pestaña).
 import * as echarts from 'echarts/core';
-import { BarChart, LineChart, PieChart, HeatmapChart } from 'echarts/charts';
+import { BarChart, LineChart, PieChart, HeatmapChart, ScatterChart } from 'echarts/charts';
 import {
   GridComponent, TooltipComponent, LegendComponent, CalendarComponent,
   VisualMapComponent, MarkLineComponent, GraphicComponent,
@@ -11,7 +11,7 @@ import { leerStats } from './datos.js';
 import { SIN_ASIGNAR } from './calculo.js';
 
 echarts.use([
-  BarChart, LineChart, PieChart, HeatmapChart, GridComponent, TooltipComponent, LegendComponent,
+  BarChart, LineChart, PieChart, HeatmapChart, ScatterChart, GridComponent, TooltipComponent, LegendComponent,
   CalendarComponent, VisualMapComponent, MarkLineComponent, GraphicComponent, CanvasRenderer,
   UniversalTransition, LabelLayout,
 ]);
@@ -453,36 +453,113 @@ function renderCalor(a) {
   }, { notMerge: true });
 }
 
+const MESES = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'];
+
+/** Calendario de pared: columnas L→D, una fila por semana, solo las semanas del rango. */
 function renderCalendario(a) {
+  const el = $('#g-calendario');
+  const g = grafico('#g-calendario');
   const fechas = dias.map((d) => d.fecha);
-  if (!fechas.length) { grafico('#g-calendario').clear(); return; }
+  if (!fechas.length) { g.clear(); return; }
+
+  // Lunes de la primera semana → domingo de la última.
+  const lunes = sumarDias(fechas[0], -((diaSemana(fechas[0]) + 6) % 7));
+  const domingo = sumarDias(fechas[fechas.length - 1], (7 - diaSemana(fechas[fechas.length - 1])) % 7);
+  const celdas = [];
+  for (let f = lunes; f <= domingo; f = sumarDias(f, 1)) celdas.push(f);
+  const semanas = celdas.length / 7;
+  const altoFila = 74;
+  const alto = 30 + semanas * altoFila;
+  if (el.style.height !== `${alto}px`) { el.style.height = `${alto}px`; g.resize(); }
+
+  const enRango = new Set(fechas);
+  const feriados = new Set(ctx.config.feriados || []);
   const max = Math.max(1, ...Object.values(a.porFecha));
-  grafico('#g-calendario').setOption({
+  const unDia = filtro.desde === filtro.hasta;
+  const oscuro = (v) => v / max > 0.45;
+
+  const etiquetas = celdas.map((f, i) => {
+    const t = a.porFecha[f] || 0;
+    const dentro = enRango.has(f);
+    const festivo = diaSemana(f) === 0 || feriados.has(f);
+    const num = Number(f.slice(8, 10));
+    const mes = num === 1 || i === 0 ? ` ${MESES[Number(f.slice(5, 7)) - 1]}` : '';
+    const marca = feriados.has(f) ? '{fer|Feriado}' : '';
+    const claro = dentro && t && oscuro(t);
+    return {
+      value: [f, t],
+      dentro,
+      label: {
+        formatter: `{d|${num}${mes}}${marca}\n{t|${dentro ? (t ? fmtN.format(t) : '—') : ''}}`,
+        rich: {
+          d: { fontSize: 11, color: claro ? 'rgba(255,255,255,.85)' : !dentro ? '#b3b8bf' : festivo ? '#c2264d' : SUAVE, fontWeight: festivo ? 700 : 400, padding: [0, 4, 4, 0] },
+          fer: { fontSize: 9, color: '#fff', backgroundColor: '#c2264d', borderRadius: 4, padding: [2, 4] },
+          t: { fontSize: 16, fontWeight: 700, color: claro ? '#fff' : TEXTO },
+        },
+      },
+    };
+  });
+
+  g.setOption({
     ...ANIM,
-    tooltip: { ...TOOLTIP, formatter: (x) => `<b>${fechaCorta(x.value[0])} ${DIAS[diaSemana(x.value[0])]}</b><br>${fmtN.format(x.value[1])} totes` },
-    visualMap: {
-      min: 0, max, show: true, orient: 'horizontal', left: 'center', bottom: 0, calculable: false,
-      itemWidth: 10, itemHeight: 140, textStyle: { color: SUAVE, fontSize: 10 }, inRange: { color: CEREZA },
+    tooltip: {
+      ...TOOLTIP,
+      formatter: (x) => {
+        const f = x.value[0];
+        if (!enRango.has(f)) return `<b>${fechaCorta(f)} ${DIAS[diaSemana(f)]}</b><br><span style="color:${SUAVE}">Fuera del rango</span>`;
+        const fer = feriados.has(f) ? ' · Feriado' : '';
+        const pista = unDia ? 'Clic para volver a la temporada' : 'Clic para ver solo este día';
+        return `<b>${fechaCorta(f)} ${DIAS[diaSemana(f)]}${fer}</b><br>${fmtN.format(x.value[1])} totes<br><span style="color:${SUAVE};font-size:11px">${pista}</span>`;
+      },
     },
+    visualMap: { show: false, min: 0, max, seriesIndex: 0, inRange: { color: CEREZA } },
     calendar: {
-      range: [fechas[0], fechas[fechas.length - 1]],
-      top: 28, left: 40, bottom: 48,
-      cellSize: [24, 24],
-      orient: 'horizontal',
+      orient: 'vertical',
+      range: [lunes, domingo],
+      top: 26, left: 4, right: 4, bottom: 4,
+      cellSize: ['auto', 'auto'],
       splitLine: { show: false },
-      itemStyle: { borderColor: '#fff', borderWidth: 3, color: '#f6f7f9' },
-      dayLabel: { firstDay: 1, nameMap: ['D', 'L', 'M', 'M', 'J', 'V', 'S'], color: SUAVE, fontSize: 10 },
-      monthLabel: { nameMap: ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'], color: TEXTO },
+      itemStyle: { borderColor: '#fff', borderWidth: 4, color: '#f6f7f9' },
+      dayLabel: { firstDay: 1, position: 'start', margin: 8, nameMap: ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'], color: SUAVE, fontSize: 11 },
+      monthLabel: { show: false },
       yearLabel: { show: false },
     },
-    series: [{
-      type: 'heatmap',
-      coordinateSystem: 'calendar',
-      data: fechas.map((f) => [f, a.porFecha[f] || 0]),
-      itemStyle: { borderRadius: 5, borderColor: '#fff', borderWidth: 2 },
-      emphasis: { itemStyle: { shadowBlur: 10, shadowColor: 'rgba(31,35,40,.3)' } },
-    }],
+    series: [
+      {
+        type: 'heatmap',
+        coordinateSystem: 'calendar',
+        data: fechas.filter((f) => a.porFecha[f]).map((f) => [f, a.porFecha[f]]),
+        itemStyle: { borderRadius: 10, borderColor: '#fff', borderWidth: 4 },
+        emphasis: { itemStyle: { shadowBlur: 14, shadowColor: 'rgba(155,27,48,.35)' } },
+      },
+      {
+        type: 'scatter',
+        coordinateSystem: 'calendar',
+        symbolSize: 1,
+        itemStyle: { color: 'transparent' },
+        data: etiquetas,
+        label: { show: true, position: 'inside', align: 'center', lineHeight: 20 },
+        emphasis: { scale: false },
+        animationDelay: (i) => i * 25,
+      },
+    ],
   }, { notMerge: true });
+
+  g.off('click');
+  g.on('click', (p) => {
+    const f = p.value?.[0];
+    if (!f || !enRango.has(f)) return;
+    if (unDia) {
+      filtro.desde = temporada[0] || f;
+      filtro.hasta = temporada[temporada.length - 1] || f;
+    } else {
+      filtro.desde = f;
+      filtro.hasta = f;
+    }
+    $('#d-desde').value = filtro.desde;
+    $('#d-hasta').value = filtro.hasta;
+    recargar();
+  });
 }
 
 function filtrarPor(clave, valor) {

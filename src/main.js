@@ -178,7 +178,7 @@ function renderPago() {
       return `<td class="num">${c.$ ? fmt$(s) : fmtN.format(s)}</td>`;
     }).join('')}</tr>` : '';
 
-  $('#tabla-pago').innerHTML = `<thead><tr>${th}</tr></thead><tbody>${cuerpo}${pie}</tbody>`;
+  $('#tabla-pago').innerHTML = `<thead><tr>${th}</tr></thead><tbody>${cuerpo}</tbody><tfoot>${pie}</tfoot>`;
   $('#btn-exportar').disabled = !filas.length;
 }
 
