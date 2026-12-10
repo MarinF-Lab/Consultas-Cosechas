@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Consultas Cerezos</title>
+  <link rel="stylesheet" href="/src/style.css" />
+</head>
+<body>
+  <!-- Login -->
+  <section id="vista-login" class="login" hidden>
+    <form id="form-login" class="tarjeta login-caja">
+      <h1>Consultas Cerezos</h1>
+      <label>Usuario <input id="login-usuario" autocomplete="username" required /></label>
+      <label>Contraseña <input id="login-clave" type="password" autocomplete="current-password" required /></label>
+      <button type="submit">Ingresar</button>
+      <p id="login-error" class="error" role="alert"></p>
+    </form>
+  </section>
+
+  <!-- App -->
+  <div id="vista-app" hidden>
+    <header class="barra">
+      <strong>Consultas Cerezos</strong>
+      <nav>
+        <button class="tab activo" data-tab="pago">Pago por trabajador</button>
+        <button class="tab" data-tab="carga">Cargar archivo</button>
+        <button class="tab" data-tab="config">Configuración</button>
+      </nav>
+      <button id="btn-salir" class="secundario">Salir</button>
+    </header>
+
+    <main>
+      <!-- Pago por trabajador -->
+      <section id="tab-pago" class="panel">
+        <form id="form-consulta" class="filtros tarjeta">
+          <label>Desde <input type="date" id="f-desde" required /></label>
+          <label>Hasta <input type="date" id="f-hasta" required /></label>
+          <label>Contratista <select id="f-contratista"><option value="">Todos</option></select></label>
+          <label>Buscar <input id="f-buscar" placeholder="Trabajador o RUT" /></label>
+          <label class="check"><input type="checkbox" id="f-por-dia" /> Desglosar por día</label>
+          <button type="submit">Consultar</button>
+          <button type="button" id="btn-exportar" class="secundario" disabled>Exportar .xlsx</button>
+        </form>
+        <div id="kpis" class="kpis"></div>
+        <p id="pago-aviso" class="aviso"></p>
+        <div class="tabla-caja"><table id="tabla-pago"></table></div>
+      </section>
+
+      <!-- Carga -->
+      <section id="tab-carga" class="panel" hidden>
+        <div class="tarjeta">
+          <h2>Cargar archivo diario</h2>
+          <p>Archivo exportado del SGA (Producción Cerezas, <code>.xls</code>). Si el día ya existe, se reemplaza.</p>
+          <label id="zona-archivo" class="zona">
+            <input type="file" id="input-archivo" accept=".xls,.html,.htm" multiple />
+            <span>Arrastra aquí los archivos o haz clic para elegir</span>
+          </label>
+          <div id="carga-estado"></div>
+        </div>
+        <div class="tarjeta">
+          <h2>Días cargados</h2>
+          <div class="tabla-caja"><table id="tabla-cargas"></table></div>
+        </div>
+      </section>
+
+      <!-- Configuración -->
+      <section id="tab-config" class="panel" hidden>
+        <div class="tarjeta">
+          <h2>Variedades y tarifa por tote</h2>
+          <table id="tabla-variedades" class="editable"></table>
+          <button type="button" id="btn-add-variedad" class="secundario">+ Variedad</button>
+        </div>
+        <div class="tarjeta">
+          <h2>Piso diario</h2>
+          <p>Monto mínimo a pagar por trabajador en la fecha indicada (aplica a todos los cuarteles).</p>
+          <table id="tabla-pisos" class="editable"></table>
+          <button type="button" id="btn-add-piso" class="secundario">+ Piso</button>
+        </div>
+        <button type="button" id="btn-guardar-config">Guardar configuración</button>
+        <span id="config-estado" class="aviso"></span>
+      </section>
+    </main>
+  </div>
+
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>

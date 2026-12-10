@@ -1,0 +1,13 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Solo el usuario de la app puede leer y escribir.
+    function esUsuarioApp() {
+      return request.auth != null
+        && request.auth.token.email == 'alamocaf@consultas-cerezas.app';
+    }
+    match /{document=**} {
+      allow read, write: if esUsuarioApp();
+    }
+  }
+}

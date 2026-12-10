@@ -2,9 +2,10 @@
   "name": "consultas-cerezos",
   "version": "1.0.0",
   "description": "",
-  "main": "index.js",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview"
   },
   "repository": {
     "type": "git",
@@ -18,7 +19,11 @@
   },
   "homepage": "https://github.com/MarinF-Lab/Consultas-Cerezos#readme",
   "dependencies": {
-    "firebase": "^13.5.0"
+    "firebase": "^13.5.0",
+    "write-excel-file": "^4.1.10"
   },
-  "type": "module"
+  "type": "module",
+  "devDependencies": {
+    "vite": "^8.4.2"
+  }
 }
