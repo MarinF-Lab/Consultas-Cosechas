@@ -161,7 +161,7 @@ const pasa = (x) => (!filtro.contratista || x.c === filtro.contratista) && (!fil
 function agregar(lista) {
   const r = {
     totes: 0, kg: 0, porDiaVar: {}, porVar: {}, porContr: {}, porHora: {}, porFecha: {},
-    trab: new Map(), trabDia: 0, diasCon: 0,
+    trab: new Map(), trabDia: 0,
   };
   for (const d of lista) {
     let totesDia = 0;
@@ -182,7 +182,6 @@ function agregar(lista) {
     }
     r.porFecha[d.fecha] = totesDia;
     r.trabDia += trabHoy.size;
-    if (totesDia) r.diasCon++;
   }
   return r;
 }
@@ -231,7 +230,6 @@ function renderKpis(a, p) {
     { id: 'trab', t: 'Trabajadores', v: trabajadores, f: (x) => fmtN.format(Math.round(x)), prev: p.trab.size },
     { id: 'prom', t: 'Totes por trabajador al día', v: a.trabDia ? a.totes / a.trabDia : 0, f: (x) => fmt1.format(x), prev: p.trabDia ? p.totes / p.trabDia : 0 },
     { id: 'kgtote', t: 'Kilos por tote', v: a.totes ? a.kg / a.totes : 0, f: (x) => fmt1.format(x), prev: p.totes ? p.kg / p.totes : 0 },
-    { id: 'dias', t: 'Días con cosecha', v: a.diasCon, f: (x) => fmtN.format(Math.round(x)), prev: p.diasCon },
   ];
   const cont = $('#d-kpis');
   if (!cont.children.length) {
@@ -245,7 +243,7 @@ function renderKpis(a, p) {
       d.textContent = `${pct >= 0 ? '▲' : '▼'} ${fmt1.format(Math.abs(pct))}% vs periodo anterior`;
       d.className = pct >= 0 ? 'sube' : 'baja';
     } else {
-      d.textContent = 'sin periodo anterior';
+      d.textContent = '';
       d.className = '';
     }
   }
@@ -287,7 +285,16 @@ function renderDias(a) {
     ...ANIM,
     grid: { left: 48, right: 16, top: 36, bottom: 28 },
     legend: { top: 0, left: 0, icon: 'roundRect', itemWidth: 12, itemHeight: 12, textStyle: { color: TEXTO } },
-    tooltip: { ...TOOLTIP, trigger: 'axis', axisPointer: { type: 'shadow', shadowStyle: { color: 'rgba(155,27,48,.06)' } } },
+    tooltip: {
+      ...TOOLTIP, trigger: 'axis', axisPointer: { type: 'shadow', shadowStyle: { color: 'rgba(155,27,48,.06)' } },
+      formatter: (ps) => {
+        const f = fechas[ps[0].dataIndex];
+        const filas = ps.filter((x) => x.value).map((x) =>
+          `<div style="display:flex;gap:14px;justify-content:space-between">${x.marker}<span style="flex:1">${esc(x.seriesName)}</span><b>${fmtN.format(x.value)}</b></div>`);
+        const total = a.porFecha[f] || 0;
+        return `<b>${fechaCorta(f)} ${DIAS[diaSemana(f)]}</b> · ${fmtN.format(total)} totes${filas.length ? '<br>' : ''}${filas.join('')}`;
+      },
+    },
     xAxis: { type: 'category', data: fechas.map((f) => `${fechaCorta(f)}\n${DIAS[diaSemana(f)]}`), ...EJE, splitLine: { show: false } },
     yAxis: EJE_VALOR,
     series,
@@ -435,7 +442,8 @@ function renderCalendario(a) {
   const celdas = [];
   for (let f = lunes; f <= domingo; f = sumarDias(f, 1)) celdas.push(f);
   const semanas = celdas.length / 7;
-  const altoFila = 74;
+  // Llena el mismo alto que el gráfico vecino (300 px); crece solo si hay muchas semanas.
+  const altoFila = Math.max(46, Math.floor(270 / semanas));
   const alto = 30 + semanas * altoFila;
   if (el.style.height !== `${alto}px`) { el.style.height = `${alto}px`; g.resize(); }
 
