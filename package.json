@@ -1,0 +1,23 @@
+{
+  "name": "consultas-cerezos",
+  "version": "1.0.0",
+  "description": "",
+  "main": "index.js",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/MarinF-Lab/Consultas-Cerezos.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "bugs": {
+    "url": "https://github.com/MarinF-Lab/Consultas-Cerezos/issues"
+  },
+  "homepage": "https://github.com/MarinF-Lab/Consultas-Cerezos#readme",
+  "dependencies": {
+    "firebase": "^13.5.0"
+  }
+}
