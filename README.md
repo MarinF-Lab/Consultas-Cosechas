@@ -23,8 +23,6 @@ firebase deploy  # hosting + reglas de Firestore + auth
 ```
 
 Publicada en: https://consultas-cerezas.web.app
-```
-```
 
 ## Acceso
 Un único usuario (`ALAMOCAF`). Internamente se usa la cuenta `alamocaf@consultas-cerezas.app`
