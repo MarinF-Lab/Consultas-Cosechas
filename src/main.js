@@ -6,6 +6,7 @@ import {
   leerConfig, guardarConfig, guardarVariedades, guardarDia, eliminarDias, fechasCargadas, leerDias, listarCargas,
 } from './datos.js';
 import { calcularRango } from './rangos.js';
+import * as X from './excel.js';
 import { iniciarFicha, abrirFicha, olvidarDetalles } from './ficha.js';
 
 const $ = (sel) => document.querySelector(sel);
@@ -230,28 +231,71 @@ $('#btn-exportar').addEventListener('click', async () => {
   const { variedades, porDia, desde, hasta } = ultimoResultado;
   const filas = filasFiltradas();
   const cols = columnasPago(variedades, porDia);
-  const negrita = (value) => ({ value, fontWeight: 'bold' });
-  const suma = (k) => filas.reduce((s, f) => s + f[k], 0);
-  const hoja = [
-    [negrita(`PAGO DE COSECHA POR TRABAJADOR — ${U.nombre.toUpperCase()}`)],
-    ['Periodo', `${fmtFecha(desde)} a ${fmtFecha(hasta)}`],
-    ['Contratista', $('#f-contratista').value || 'Todos'],
-    [`Total ${U.unidad}`, redondear(suma('totalTotes')), 'Total a pagar', Math.round(suma('pagoTotal'))],
-    ['Tarifa horario desde', config.horario?.desde || '—'],
-    ...config.variedades.map((v) => [`Tarifas iniciales ${v.nombre}`, `Normal ${v.tarifa || 0}`, `Horario ${v.tarifaHorario || '—'}`, `Festivo ${v.tarifaFestivo || '—'}`]),
-    ...[...(config.cambiosTarifa || [])].sort((a, b) => a.desde.localeCompare(b.desde)).map((c) => [
-      `Cambio desde ${fmtFecha(c.desde)} (${c.variedad})`,
-      `Normal ${c.tarifa ?? '='}`, `Horario ${c.tarifaHorario ?? '='}`, `Festivo ${c.tarifaFestivo ?? '='}`]),
-    [],
-    cols.map((c) => negrita(c.t)),
-    ...filas.map((f) => cols.map((c) => {
-      const val = c.x ? c.x(f) : c.v(f);
-      return typeof val === 'number' ? (c.$ ? Math.round(val) : redondear(val)) : val;
-    })),
+  const suma = (fn) => filas.reduce((s, f) => s + fn(f), 0);
+  const formato = (c) => (c.$ ? X.FORMATO.pesos : ['Días', 'Días c/piso', U.envase?.nombre].includes(c.t) ? X.FORMATO.entero : X.FORMATO.unidad);
+  const valor = (c, f) => {
+    const v = c.x ? c.x(f) : c.v(f);
+    return typeof v === 'number' ? (c.$ ? Math.round(v) : redondear(v)) : v;
+  };
+  const primeraNum = cols.findIndex((c) => c.n);
+  const trabajadores = new Set(filas.filter((f) => f.trabajador !== SIN_ASIGNAR).map((f) => `${f.contratista}|${f.trabajador}|${f.rut}`)).size;
+  const cabecera = [
+    X.titulo(`Pago de cosecha por trabajador — ${U.nombre}`, cols.length),
+    ...X.bloque([
+      ['Periodo', `${fmtFecha(desde)} a ${fmtFecha(hasta)}`],
+      ['Contratista', $('#f-contratista').value || 'Todos'],
+      [`Total ${U.unidad}`, redondear(suma((f) => f.totalTotes)), X.FORMATO.unidad],
+      ['Total a pagar', Math.round(suma((f) => f.pagoTotal)), X.FORMATO.pesos],
+      ['Ajuste por piso', Math.round(suma((f) => f.ajustePiso)), X.FORMATO.pesos],
+      ['Trabajadores', trabajadores],
+    ], [1, 1, 2, 2]),
+    X.filaVacia(),
   ];
-  const { default: writeExcelFile } = await import('write-excel-file/browser');
+  const datos = [
+    ...cabecera,
+    X.encabezado(cols.map((c) => c.t)),
+    ...filas.map((f, i) => X.fila(cols.map((c) => ({ v: valor(c, f), f: c.n ? formato(c) : undefined })), {
+      zebra: i % 2 === 1, estilo: f.trabajador === SIN_ASIGNAR ? { backgroundColor: '#fff3d6' } : {},
+    })),
+    X.fila(cols.map((c, i) => {
+      if (i === 0) return 'Total';
+      if (i < primeraNum || !c.n || ['Días', 'Días c/piso'].includes(c.t)) return '';
+      const s = suma(c.v);
+      return { v: c.$ ? Math.round(s) : redondear(s), f: formato(c) };
+    }), { total: true }),
+  ];
+
+  // Hoja de tarifas usadas
+  const nombresT = ['Normal', 'Horario', 'Domingo/feriado'];
+  const pisos = Object.entries(config.pisos || {}).filter(([f, m]) => f >= desde && f <= hasta && m).sort();
+  const cambios = [...(config.cambiosTarifa || [])].sort((a, b) => a.desde.localeCompare(b.desde));
+  const tarifa = (v) => (v === null || v === undefined || v === '' ? '' : Number(v));
+  const tarifas = [
+    X.titulo(`Tarifas ${U.unidadTarifa}`, 5),
+    ...X.bloque([['Tarifa horario desde', config.horario?.desde || 'Sin tarifa de horario']]),
+    X.filaVacia(),
+    X.encabezado(['Variedad', ...nombresT]),
+    ...config.variedades.map((v, i) => X.fila([v.nombre, ...['tarifa', 'tarifaHorario', 'tarifaFestivo'].map((k) => ({ v: tarifa(v[k]), f: X.FORMATO.pesos }))], { zebra: i % 2 === 1 })),
+    ...(cambios.length ? [
+      X.filaVacia(),
+      X.encabezado(['Cambio desde', 'Variedad', ...nombresT]),
+      ...cambios.map((c, i) => X.fila([fmtFecha(c.desde), c.variedad, ...['tarifa', 'tarifaHorario', 'tarifaFestivo'].map((k) => ({ v: tarifa(c[k]), f: X.FORMATO.pesos }))], { zebra: i % 2 === 1 })),
+    ] : []),
+    ...(pisos.length ? [
+      X.filaVacia(),
+      X.encabezado(['Piso diario', 'Monto']),
+      ...pisos.map(([f, m], i) => X.fila([`${fmtFecha(f)} ${diaSemana(f)}`, { v: Number(m), f: X.FORMATO.pesos }], { zebra: i % 2 === 1 })),
+    ] : []),
+  ];
+
   const nombre = `pago_${U.id}_${desde}${desde !== hasta ? `_${hasta}` : ''}.xlsx`;
-  await writeExcelFile(hoja, { columns: cols.map((c) => ({ width: c.n ? 12 : 26 })) }).toFile(nombre);
+  await X.guardar([
+    {
+      sheet: 'Pago', data: datos, stickyRowsCount: cabecera.length + 1, showGridLines: false,
+      columns: X.anchos(cols.map((c) => (c.t === 'Fecha' ? 13 : c.t === 'RUT' ? 13 : c.t === 'Piso aplicado' ? 9 : c.n ? (c.$ ? 14 : 11) : 30))),
+    },
+    { sheet: 'Tarifas', data: tarifas, showGridLines: false, columns: X.anchos([22, 18, 14, 14, 16]) },
+  ], nombre);
 });
 
 // ---------- Carga de archivos ----------

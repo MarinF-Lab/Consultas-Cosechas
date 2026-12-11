@@ -3,6 +3,7 @@ import { CULTIVO, redondear } from './cultivo.js';
 import { calcularPagoDia, esFestivo, SIN_ASIGNAR } from './calculo.js';
 import { leerDias, leerDetalle } from './datos.js';
 import { calcularRango } from './rangos.js';
+import * as X from './excel.js';
 
 const U = CULTIVO;
 const $ = (sel) => document.querySelector(sel);
@@ -21,6 +22,8 @@ let resultado = null;   // { desde, hasta, dias: [...], variedades }
 const detalles = new Map(); // fecha → entregas del día (caché)
 const abiertos = new Set();
 let consulta = 0;       // descarta respuestas de consultas anteriores
+const CLAVE_VALORES = 'ficha-ocultar-valores';
+let ocultarValores = localStorage.getItem(CLAVE_VALORES) === '1';
 
 /** Coincide por RUT; sin RUT, por nombre y contratista. */
 const esDelTrabajador = (f) => f.trabajador !== SIN_ASIGNAR && (trab.rut
@@ -34,17 +37,31 @@ export function iniciarFicha({ config }) {
   $('#ficha-cerrar').addEventListener('click', () => dlg.close());
   dlg.addEventListener('click', (e) => { if (e.target === dlg) dlg.close(); });
   $('#ficha-filtros').addEventListener('submit', (e) => { e.preventDefault(); cargar(); });
-  document.querySelectorAll('[data-rango-ficha]').forEach((b) => b.addEventListener('click', async () => {
-    const r = await calcularRango(b.dataset.rangoFicha);
+  $('#ficha-temporada').addEventListener('click', async () => {
+    const r = await calcularRango('temporada');
     $('#fi-desde').value = r.desde;
     $('#fi-hasta').value = r.hasta;
     cargar();
-  }));
+  });
+  $('#ficha-valores').addEventListener('click', () => {
+    ocultarValores = !ocultarValores;
+    localStorage.setItem(CLAVE_VALORES, ocultarValores ? '1' : '0');
+    botonValores();
+    if (resultado) render();
+  });
+  botonValores();
   $('#ficha-tabla').addEventListener('click', (e) => {
     const tr = e.target.closest('tr[data-fecha]');
     if (tr) alternarDia(tr.dataset.fecha);
   });
   $('#ficha-exportar').addEventListener('click', exportar);
+}
+
+function botonValores() {
+  const b = $('#ficha-valores');
+  b.textContent = ocultarValores ? 'Mostrar valores' : 'Ocultar valores';
+  b.setAttribute('aria-pressed', String(ocultarValores));
+  b.classList.toggle('activo', ocultarValores);
 }
 
 export function abrirFicha(trabajador, desde, hasta) {
@@ -113,7 +130,7 @@ function combinar(pagos, fecha, config) {
 }
 
 function columnas(variedades) {
-  return [
+  const todas = [
     { t: 'Fecha', v: (d) => `${fmtFecha(d.fecha)} ${diaSemana(d.fecha)}`, x: (d) => fmtFecha(d.fecha) },
     ...variedades.map((v) => ({ t: `${U.colVar} ${v}`, n: true, v: (d) => d.totes[v] || 0 })),
     ...(U.envase ? [{ t: U.envase.nombre, n: true, v: (d) => d.envases }] : []),
@@ -121,8 +138,9 @@ function columnas(variedades) {
     { t: `Pago ${U.unidad}`, n: true, $: true, v: (d) => d.pagoTotes },
     { t: 'Ajuste piso', n: true, $: true, v: (d) => d.ajustePiso },
     { t: 'Pago total', n: true, $: true, v: (d) => d.pagoTotal },
-    { t: 'Piso aplicado', v: (d) => (d.aplicaPiso ? 'Sí' : 'No') },
+    { t: 'Piso aplicado', $: true, v: (d) => (d.aplicaPiso ? 'Sí' : 'No') },
   ];
+  return ocultarValores ? todas.filter((c) => !c.$) : todas;
 }
 
 function render() {
@@ -138,8 +156,10 @@ function render() {
     ...(U.envase ? [[`Total ${U.envase.nombre.toLowerCase()}`, fmtN.format(suma((d) => d.envases))]] : []),
     ['Días trabajados', fmtN.format(dias.length)],
     [`Promedio por día`, `${fmt1.format(dias.length ? total / dias.length : 0)} ${U.unidad}`],
-    ['Pago total', fmt$(pago)],
-    ['Ajuste por piso', ajuste ? `${fmt$(ajuste)} <small>(${conPiso} ${conPiso === 1 ? 'día' : 'días'})</small>` : '$0'],
+    ...(ocultarValores ? [] : [
+      ['Pago total', fmt$(pago)],
+      ['Ajuste por piso', ajuste ? `${fmt$(ajuste)} <small>(${conPiso} ${conPiso === 1 ? 'día' : 'días'})</small>` : '$0'],
+    ]),
   ].map(([t, v]) => `<div class="kpi"><span>${t}</span><b>${v}</b></div>`).join('');
 
   const avisos = [];
@@ -148,7 +168,7 @@ function render() {
   const contratistas = [...new Set(dias.flatMap((d) => [...d.contratistas]))];
   if (contratistas.length > 1) avisos.push(`Trabajó con ${contratistas.join(', ')}.`);
   const sinTarifa = [...new Set(dias.flatMap((d) => [...d.sinTarifa]))];
-  if (sinTarifa.length) avisos.push(`⚠ Variedades sin tarifa: ${sinTarifa.join(', ')}.`);
+  if (sinTarifa.length && !ocultarValores) avisos.push(`⚠ Variedades sin tarifa: ${sinTarifa.join(', ')}.`);
   if (dias.length) avisos.push('Toca un día para ver sus entregas.');
   $('#ficha-aviso').textContent = avisos.join('  ');
 
@@ -168,8 +188,8 @@ function renderGrafico(dias) {
     <div class="fg-barras">
       <span class="fg-prom" style="bottom:calc(1.2rem + ${px(prom)}px)" title="Promedio ${fmt1.format(prom)}"></span>
       ${dias.map((d) => `
-        <button type="button" class="fg-col${d.festivo ? ' festivo' : ''}${d.aplicaPiso ? ' piso' : ''}" data-ir="${d.fecha}"
-          title="${fmtFecha(d.fecha)} ${diaSemana(d.fecha)}: ${fmtN.format(d.totalTotes)} ${U.unidad} · ${fmt$(d.pagoTotal)}">
+        <button type="button" class="fg-col${d.festivo ? ' festivo' : ''}${d.aplicaPiso && !ocultarValores ? ' piso' : ''}" data-ir="${d.fecha}"
+          title="${fmtFecha(d.fecha)} ${diaSemana(d.fecha)}: ${fmtN.format(d.totalTotes)} ${U.unidad}${ocultarValores ? '' : ` · ${fmt$(d.pagoTotal)}`}">
           <span class="fg-pista">
             <span class="fg-val" style="bottom:${px(d.totalTotes) + 2}px">${fmt1.format(d.totalTotes)}</span>
             <span class="fg-barra" style="height:${px(d.totalTotes)}px"></span>
@@ -178,7 +198,7 @@ function renderGrafico(dias) {
         </button>`).join('')}
     </div>
     <p class="fg-leyenda"><i class="ley-prom"></i> promedio ${fmt1.format(prom)} ${U.unidad}/día
-      <i class="ley-fest"></i> domingo/feriado <i class="ley-piso"></i> con piso</p>`;
+      <i class="ley-fest"></i> domingo/feriado${ocultarValores ? '' : ' <i class="ley-piso"></i> con piso'}</p>`;
   $('#ficha-grafico').querySelectorAll('[data-ir]').forEach((b) => b.addEventListener('click', () => {
     const f = b.dataset.ir;
     if (!abiertos.has(f)) alternarDia(f);
@@ -191,6 +211,7 @@ function renderTabla() {
   const cols = columnas(variedades);
   const celda = (c, d) => {
     const val = c.v(d);
+    if (!c.n) return esc(val);
     if (c.$) return c.t === 'Ajuste piso' && !val ? '' : (c.t === 'Pago total' ? `<b>${fmt$(val)}</b>` : fmt$(val));
     if (c.n) return val ? fmtN.format(val) : '';
     return esc(val);
@@ -269,40 +290,91 @@ async function exportar() {
   try {
     const { dias, variedades, desde, hasta } = resultado;
     for (const d of dias) if (!detalles.has(d.fecha) || detalles.get(d.fecha).error) await cargarDetalle(d.fecha);
+    const conValores = !ocultarValores;
+    const suma = (lista, fn) => lista.reduce((s, x) => s + fn(x), 0);
+    const total = suma(dias, (d) => d.totalTotes);
+    const nombreCant = U.envase ? U.envase.nombre : 'Totes';
+
+    // Hoja 1: la ficha como se ve abierta: cada día con sus entregas por hora.
+    const titulos = ['Fecha', 'Hora', 'Variedad', 'Cuartel', nombreCant, 'Kg neto', 'Digitador', 'Registro',
+      ...(conValores ? ['Pago del día', 'Piso aplicado'] : [])];
+    const cabecera = [
+      X.titulo(`Ficha del trabajador — ${U.nombre}`, titulos.length),
+      ...X.bloque([
+        ['Trabajador', trab.trabajador],
+        ['RUT', trab.rut || '—'],
+        ['Contratista', [...new Set(dias.flatMap((d) => [...d.contratistas]))].join(', ') || trab.contratista],
+        ['Periodo', `${fmtFecha(desde)} a ${fmtFecha(hasta)}`],
+        [`Total ${U.unidad}`, redondear(total), X.FORMATO.unidad],
+        ['Días trabajados', dias.length],
+        ['Promedio por día', dias.length ? Math.round((total / dias.length) * 10) / 10 : 0, '#,##0.0'],
+        ...(U.envase ? [[`Total ${U.envase.nombre.toLowerCase()}`, suma(dias, (d) => d.envases)]] : []),
+        ...(conValores ? [
+          ['Pago total', Math.round(suma(dias, (d) => d.pagoTotal)), X.FORMATO.pesos],
+          ['Ajuste por piso', Math.round(suma(dias, (d) => d.ajustePiso)), X.FORMATO.pesos],
+        ] : []),
+      ], [1, 2, 2, 3]),
+      X.filaVacia(),
+    ];
+    const cuerpo = [];
+    let totCant = 0;
+    let totKg = 0;
+    for (const d of dias) {
+      const lista = detalles.get(d.fecha);
+      const propias = Array.isArray(lista) ? lista.filter(entregaDelTrabajador) : [];
+      const cant = suma(propias, (r) => r.cantidad || 0);
+      const kg = Math.round(suma(propias, (r) => r.pesoNeto || 0) * 100) / 100;
+      totCant += cant;
+      totKg += kg;
+      cuerpo.push(X.fila([
+        `${fmtFecha(d.fecha)} ${diaSemana(d.fecha)}`, '',
+        Object.entries(d.totes).map(([v, n]) => `${v} ${fmtN.format(n)}`).join(' · '), '',
+        { v: cant, f: X.FORMATO.entero }, { v: kg, f: X.FORMATO.kg }, '',
+        `${propias.length} ${propias.length === 1 ? 'entrega' : 'entregas'}`,
+        ...(conValores ? [{ v: Math.round(d.pagoTotal), f: X.FORMATO.pesos }, d.aplicaPiso ? 'Sí' : 'No'] : []),
+      ], { destacado: true }));
+      propias.forEach((r, i) => cuerpo.push(X.fila([
+        '', (r.hora || '').slice(0, 5), r.variedad, r.cuartel,
+        { v: r.cantidad || 0, f: X.FORMATO.entero }, { v: r.pesoNeto || 0, f: X.FORMATO.kg },
+        r.digitador, r.id != null ? String(r.id) : '',
+        ...(conValores ? ['', ''] : []),
+      ], { zebra: i % 2 === 1, estilo: { textColor: '#3d434b' } })));
+    }
+    cuerpo.push(X.fila([
+      'Total', '', '', '', { v: totCant, f: X.FORMATO.entero }, { v: Math.round(totKg * 100) / 100, f: X.FORMATO.kg }, '', '',
+      ...(conValores ? [{ v: Math.round(suma(dias, (d) => d.pagoTotal)), f: X.FORMATO.pesos }, ''] : []),
+    ], { total: true }));
+
+    // Hoja 2: resumen por día (como la tabla de la ficha).
     const cols = columnas(variedades);
-    const negrita = (value) => ({ value, fontWeight: 'bold' });
     const valor = (c, d) => {
       const v = c.x ? c.x(d) : c.v(d);
-      return typeof v === 'number' ? (c.$ ? Math.round(v) : redondear(v)) : v;
+      if (typeof v !== 'number') return v;
+      return { v: c.$ ? Math.round(v) : redondear(v), f: c.$ ? X.FORMATO.pesos : c.t === U.envase?.nombre ? X.FORMATO.entero : X.FORMATO.unidad };
     };
-    const suma = (fn) => dias.reduce((s, d) => s + fn(d), 0);
     const resumen = [
-      [negrita(`FICHA DEL TRABAJADOR — ${U.nombre.toUpperCase()}`)],
-      ['Trabajador', trab.trabajador],
-      ['RUT', trab.rut || '—'],
-      ['Contratista', trab.contratista],
-      ['Periodo', `${fmtFecha(desde)} a ${fmtFecha(hasta)}`],
-      [`Total ${U.unidad}`, redondear(suma((d) => d.totalTotes)), 'Días trabajados', dias.length],
-      ['Pago total', Math.round(suma((d) => d.pagoTotal)), 'Ajuste por piso', Math.round(suma((d) => d.ajustePiso))],
-      [],
-      cols.map((c) => negrita(c.t)),
-      ...dias.map((d) => cols.map((c) => valor(c, d))),
+      X.titulo(`Resumen por día — ${trab.trabajador}`, cols.length),
+      X.filaVacia(),
+      X.encabezado(cols.map((c) => c.t)),
+      ...dias.map((d, i) => X.fila(cols.map((c) => valor(c, d)), { zebra: i % 2 === 1 })),
+      X.fila(cols.map((c, i) => {
+        if (i === 0) return 'Total';
+        if (!c.n) return '';
+        return valor({ ...c, x: null, v: () => suma(dias, c.v) }, null);
+      }), { total: true }),
     ];
-    const entregas = [
-      [negrita('Fecha'), ...COLS_ENTREGA.map((c) => negrita(c.t))],
-      ...dias.flatMap((d) => {
-        const lista = detalles.get(d.fecha);
-        return Array.isArray(lista)
-          ? lista.filter(entregaDelTrabajador).map((r) => [fmtFecha(d.fecha), ...COLS_ENTREGA.map((c) => c.v(r) ?? '')])
-          : [];
-      }),
-    ];
-    const { default: writeExcelFile } = await import('write-excel-file/browser');
+
     const nombre = `ficha_${U.id}_${(trab.rut || trab.trabajador).replace(/[^\w-]+/g, '_')}_${desde}${desde !== hasta ? `_${hasta}` : ''}.xlsx`;
-    await writeExcelFile([
-      { sheet: 'Resumen por día', data: resumen, columns: cols.map((c) => ({ width: c.n ? 12 : 18 })) },
-      { sheet: 'Entregas', data: entregas, columns: [12, 8, 16, 20, 10, 10, 18, 12].map((width) => ({ width })) },
-    ]).toFile(nombre);
+    await X.guardar([
+      {
+        sheet: 'Ficha', data: [...cabecera, X.encabezado(titulos), ...cuerpo], stickyRowsCount: cabecera.length + 1, showGridLines: false,
+        columns: X.anchos([16, 8, 26, 10, 11, 11, 18, 22, ...(conValores ? [14, 10] : [])]),
+      },
+      {
+        sheet: 'Resumen por día', data: resumen, stickyRowsCount: 3, showGridLines: false,
+        columns: X.anchos(cols.map((c) => (c.t === 'Fecha' ? 16 : c.$ ? 14 : 12))),
+      },
+    ], nombre);
   } catch (err) {
     console.error(err);
     $('#ficha-aviso').textContent = `Error al exportar: ${err.message}`;

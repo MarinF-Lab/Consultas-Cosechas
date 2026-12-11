@@ -150,16 +150,11 @@
       <form id="ficha-filtros" class="filtros">
         <label>Desde <input type="date" id="fi-desde" required /></label>
         <label>Hasta <input type="date" id="fi-hasta" required /></label>
-        <button type="submit">Ver</button>
+        <button type="submit">Ver rango</button>
+        <button type="button" class="secundario" id="ficha-temporada">Temporada</button>
+        <span class="espacio"></span>
+        <button type="button" id="ficha-valores" class="secundario" aria-pressed="false">Ocultar valores</button>
         <button type="button" id="ficha-exportar" class="secundario" disabled>Exportar .xlsx</button>
-        <div class="rapidos">
-          <button type="button" class="secundario" data-rango-ficha="ultimo">Último día</button>
-          <button type="button" class="secundario" data-rango-ficha="7">7 días</button>
-          <button type="button" class="secundario" data-rango-ficha="30">30 días</button>
-          <button type="button" class="secundario" data-rango-ficha="semana">Esta semana</button>
-          <button type="button" class="secundario" data-rango-ficha="semana-ant">Semana anterior</button>
-          <button type="button" class="secundario" data-rango-ficha="temporada">Temporada</button>
-        </div>
       </form>
       <div id="ficha-kpis" class="kpis"></div>
       <p id="ficha-aviso" class="aviso"></p>
