@@ -24,12 +24,12 @@
     <header class="inicio-cabecera">
       <div>
         <h1>Consultas Cosechas</h1>
-        <p>Elige el registro que quieres revisar.</p>
+        <p>Elige el fundo y el registro que quieres revisar.</p>
       </div>
       <button id="btn-salir" class="secundario">Salir</button>
     </header>
-    <div class="cultivos">
-      <a class="cultivo cerezas" href="/cerezas">
+    <template id="tarjetas">
+      <a class="cultivo cerezas" data-cultivo="cerezas">
         <svg class="icono" viewBox="0 0 64 64" aria-hidden="true">
             <defs>
               <radialGradient id="gc" cx=".35" cy=".35" r=".75"><stop offset="0" stop-color="#ff5a7e"/><stop offset=".55" stop-color="#d1123f"/><stop offset="1" stop-color="#7d0a24"/></radialGradient>
@@ -43,10 +43,10 @@
             <ellipse cx="40.5" cy="41.5" rx="3.2" ry="2" fill="#fff" opacity=".7" transform="rotate(-35 40.5 41.5)"/>
           </svg>
         <h2>Cerezas</h2>
-        <p class="detalle" id="det-cerezas">Cargando…</p>
+        <p class="detalle" data-detalle>Cargando…</p>
         <span class="entrar">Entrar →</span>
       </a>
-      <a class="cultivo arandanos" href="/arandanos">
+      <a class="cultivo arandanos" data-cultivo="arandanos">
         <svg class="icono" viewBox="0 0 64 64" aria-hidden="true">
             <defs>
               <radialGradient id="ga" cx=".38" cy=".38" r=".75"><stop offset="0" stop-color="#8fa2ff"/><stop offset=".5" stop-color="#4a56c9"/><stop offset="1" stop-color="#262a78"/></radialGradient>
@@ -63,10 +63,11 @@
             <ellipse cx="28.6" cy="53.5" rx="2.3" ry="1.5" fill="#fff" opacity=".45" transform="rotate(-35 28.6 53.5)"/>
           </svg>
         <h2>Arándanos</h2>
-        <p class="detalle" id="det-arandanos">Cargando…</p>
+        <p class="detalle" data-detalle>Cargando…</p>
         <span class="entrar">Entrar →</span>
       </a>
-    </div>
+    </template>
+    <div id="fundos"></div>
   </section>
 
   <script type="module" src="/src/inicio.js"></script>

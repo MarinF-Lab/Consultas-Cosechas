@@ -1,5 +1,5 @@
 // Ficha del trabajador: resumen, pago por día y entregas individuales en el rango elegido.
-import { CULTIVO, redondear } from './cultivo.js';
+import { CULTIVO, FUNDO, redondear } from './cultivo.js';
 import { calcularPagoDia, esFestivo, SIN_ASIGNAR } from './calculo.js';
 import { leerDias, leerDetalle } from './datos.js';
 import { calcularRango } from './rangos.js';
@@ -299,7 +299,7 @@ async function exportar() {
     const titulos = ['Fecha', 'Hora', 'Variedad', 'Cuartel', nombreCant, 'Kg neto', 'Digitador', 'Registro',
       ...(conValores ? ['Pago del día', 'Piso aplicado'] : [])];
     const cabecera = [
-      X.titulo(`Ficha del trabajador — ${U.nombre}`, titulos.length),
+      X.titulo(`Ficha del trabajador — ${U.nombre} · Fundo ${FUNDO.nombre}`, titulos.length),
       ...X.bloque([
         ['Trabajador', trab.trabajador],
         ['RUT', trab.rut || '—'],
@@ -364,7 +364,7 @@ async function exportar() {
       }), { total: true }),
     ];
 
-    const nombre = `ficha_${U.id}_${(trab.rut || trab.trabajador).replace(/[^\w-]+/g, '_')}_${desde}${desde !== hasta ? `_${hasta}` : ''}.xlsx`;
+    const nombre = `ficha_${FUNDO.id}_${U.id}_${(trab.rut || trab.trabajador).replace(/[^\w-]+/g, '_')}_${desde}${desde !== hasta ? `_${hasta}` : ''}.xlsx`;
     await X.guardar([
       {
         sheet: 'Ficha', data: [...cabecera, X.encabezado(titulos), ...cuerpo], stickyRowsCount: cabecera.length + 1, showGridLines: false,

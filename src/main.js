@@ -1,5 +1,5 @@
 import { alCambiarSesion } from './sesion.js';
-import { CULTIVO, redondear } from './cultivo.js';
+import { CULTIVO, FUNDO, rutaDe, redondear } from './cultivo.js';
 import { parsearArchivoSGA } from './parser.js';
 import { agruparPorFecha, calcularPagoDia, consolidarPeriodo, esFestivo, cambiosEnRango, SIN_ASIGNAR, TODAS } from './calculo.js';
 import {
@@ -19,8 +19,13 @@ const diaSemana = (iso) => DIAS_SEMANA[new Date(`${iso}T12:00:00`).getDay()];
 
 // ---------- Identidad del cultivo (títulos y colores) ----------
 const U = CULTIVO;
-document.title = U.titulo;
+// Las direcciones antiguas (/cerezas, /arandanos) pasan a las del fundo.
+if (!location.pathname.startsWith(`/${FUNDO.id}/`) && /^\/(cerezas|arandanos)(\/|$)/.test(location.pathname)) {
+  history.replaceState(null, '', rutaDe(FUNDO, U) + location.search);
+}
+document.title = `${U.titulo} · ${FUNDO.nombre}`;
 document.querySelectorAll('[data-titulo]').forEach((el) => { el.textContent = U.titulo; });
+document.querySelectorAll('[data-fundo]').forEach((el) => { el.textContent = `Fundo ${FUNDO.nombre}`; });
 document.querySelectorAll('[data-cultivo]').forEach((el) => { el.textContent = U.nombre; });
 document.querySelectorAll('[data-medida]').forEach((el) => { el.textContent = U.colTotal; });
 document.querySelectorAll('[data-unidad-tarifa]').forEach((el) => { el.textContent = U.unidadTarifa; });
@@ -240,7 +245,7 @@ $('#btn-exportar').addEventListener('click', async () => {
   const primeraNum = cols.findIndex((c) => c.n);
   const trabajadores = new Set(filas.filter((f) => f.trabajador !== SIN_ASIGNAR).map((f) => `${f.contratista}|${f.trabajador}|${f.rut}`)).size;
   const cabecera = [
-    X.titulo(`Pago de cosecha por trabajador — ${U.nombre}`, cols.length),
+    X.titulo(`Pago de cosecha por trabajador — ${U.nombre} · Fundo ${FUNDO.nombre}`, cols.length),
     ...X.bloque([
       ['Periodo', `${fmtFecha(desde)} a ${fmtFecha(hasta)}`],
       ['Contratista', $('#f-contratista').value || 'Todos'],
@@ -288,7 +293,7 @@ $('#btn-exportar').addEventListener('click', async () => {
     ] : []),
   ];
 
-  const nombre = `pago_${U.id}_${desde}${desde !== hasta ? `_${hasta}` : ''}.xlsx`;
+  const nombre = `pago_${FUNDO.id}_${U.id}_${desde}${desde !== hasta ? `_${hasta}` : ''}.xlsx`;
   await X.guardar([
     {
       sheet: 'Pago', data: datos, stickyRowsCount: cabecera.length + 1, showGridLines: false,
@@ -299,6 +304,28 @@ $('#btn-exportar').addEventListener('click', async () => {
 });
 
 // ---------- Carga de archivos ----------
+const sinTildes = (t) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+const OTRO_CULTIVO = { cerezas: /^ar[aá]ndan/i, arandanos: /^cerez/i };
+
+/** El SGA pone el fundo (F-Copihue) y el cultivo en el nombre del archivo. */
+function validarNombreArchivo(nombre) {
+  const n = sinTildes(nombre);
+  const fundo = /_f-([a-z]+)_/.exec(n)?.[1];
+  if (fundo && fundo !== FUNDO.id) {
+    throw new Error(`el archivo es del fundo ${fundo.charAt(0).toUpperCase() + fundo.slice(1)} y estás en el Fundo ${FUNDO.nombre}. No se cargó.`);
+  }
+  const otro = U.id === 'cerezas' ? /produccion arandanos/ : /produccion cerezas/;
+  if (otro.test(n)) throw new Error(`el archivo no es de ${U.nombre} (revisa el nombre). No se cargó.`);
+}
+
+/** Rechaza archivos cuyo Proyecto es de otro cultivo (p. ej. cerezas en Arándanos). */
+function validarCultivo(registros) {
+  const ajenos = registros.filter((r) => OTRO_CULTIVO[U.id].test(r.proyecto || '')).length;
+  if (ajenos > registros.length / 2) {
+    throw new Error(`los registros son de otro cultivo (Proyecto "${registros[0].proyecto}") y estás en ${U.nombre}. No se cargó.`);
+  }
+}
+
 const zona = $('#zona-archivo');
 ['dragenter', 'dragover'].forEach((ev) => zona.addEventListener(ev, (e) => { e.preventDefault(); zona.classList.add('sobre'); }));
 ['dragleave', 'drop'].forEach((ev) => zona.addEventListener(ev, () => zona.classList.remove('sobre')));
@@ -314,7 +341,9 @@ async function procesarArchivos(archivos) {
   for (const archivo of archivos) {
     const t0 = performance.now();
     try {
+      validarNombreArchivo(archivo.name);
       const { registros, errores } = parsearArchivoSGA(await archivo.text());
+      validarCultivo(registros);
       if (!registros.length) throw new Error('No se encontraron registros.');
       const porFecha = agruparPorFecha(registros);
 

@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title data-titulo>Consultas Cerezos</title>
+  <title>Consultas Cerezos</title>
   <link rel="stylesheet" href="/src/style.css" />
 </head>
 <body>
@@ -11,7 +11,7 @@
   <div id="vista-app" hidden>
     <header class="barra">
       <a href="/" class="inicio" title="Volver al inicio">← Inicio</a>
-      <strong data-titulo>Consultas Cerezos</strong>
+      <strong class="titulo"><span data-titulo>Consultas Cerezos</span><span class="corto" data-cultivo>Cerezas</span> <span class="fundo" data-fundo></span></strong>
       <nav>
         <button class="tab activo" data-tab="dash">Dashboard</button>
         <button class="tab" data-tab="pago">Pago por trabajador</button>
@@ -78,7 +78,7 @@
       <section id="tab-carga" class="panel" hidden>
         <div class="tarjeta">
           <h2>Cargar archivo diario</h2>
-          <p>Archivo exportado del SGA (Producción <span data-cultivo>Cerezas</span>, <code>.xls</code>). Los registros se combinan por número de registro: los nuevos se agregan y los repetidos se actualizan, sin duplicar.</p>
+          <p>Archivo exportado del SGA (Producción <span data-cultivo>Cerezas</span>, <b data-fundo></b>, <code>.xls</code>). Si el archivo es de otro fundo o de otro cultivo, no se carga. Los registros se combinan por número de registro: los nuevos se agregan y los repetidos se actualizan, sin duplicar.</p>
           <label id="zona-archivo" class="zona">
             <input type="file" id="input-archivo" accept=".xls,.html,.htm" multiple />
             <span>Arrastra aquí los archivos o haz clic para elegir</span>

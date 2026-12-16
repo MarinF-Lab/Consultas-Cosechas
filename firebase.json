@@ -10,24 +10,52 @@
       ],
       "rewrites": [
         {
-          "source": "/cerezas",
+          "source": "/copihue/cerezas",
           "destination": "/app.html"
         },
         {
-          "source": "/cerezas/**",
+          "source": "/copihue/arandanos",
           "destination": "/app.html"
         },
         {
-          "source": "/arandanos",
+          "source": "/papelucho/cerezas",
           "destination": "/app.html"
         },
         {
-          "source": "/arandanos/**",
+          "source": "/papelucho/arandanos",
+          "destination": "/app.html"
+        },
+        {
+          "source": "/copihue/cerezas/**",
+          "destination": "/app.html"
+        },
+        {
+          "source": "/copihue/arandanos/**",
+          "destination": "/app.html"
+        },
+        {
+          "source": "/papelucho/cerezas/**",
+          "destination": "/app.html"
+        },
+        {
+          "source": "/papelucho/arandanos/**",
           "destination": "/app.html"
         },
         {
           "source": "**",
           "destination": "/index.html"
+        }
+      ],
+      "redirects": [
+        {
+          "source": "/cerezas",
+          "destination": "/copihue/cerezas",
+          "type": 301
+        },
+        {
+          "source": "/arandanos",
+          "destination": "/copihue/arandanos",
+          "type": 301
         }
       ]
     },
@@ -42,7 +70,7 @@
       "redirects": [
         {
           "source": "**",
-          "destination": "https://consultas-cosechas.web.app/cerezas",
+          "destination": "https://consultas-cosechas.web.app/copihue/cerezas",
           "type": 302
         }
       ]
@@ -58,7 +86,7 @@
       "redirects": [
         {
           "source": "**",
-          "destination": "https://consultas-cosechas.web.app/arandanos",
+          "destination": "https://consultas-cosechas.web.app/copihue/arandanos",
           "type": 302
         }
       ]

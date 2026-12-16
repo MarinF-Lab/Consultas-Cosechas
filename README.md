@@ -1,17 +1,20 @@
 # Consultas Cosechas
 
 App web para cargar los archivos diarios de producción del SGA y calcular el **pago por trabajador**
-de **cerezas** y **arándanos**.
+de **cerezas** y **arándanos** de los fundos **Copihue** y **Papelucho** (El Álamo).
 
 Publicada en: **https://consultas-cosechas.web.app**
 
-- `/` — inicio de sesión y acceso a cada cultivo (último día cargado y total de la temporada).
-- `/cerezas` — app de cerezas (pago por **tote**).
-- `/arandanos` — app de arándanos (pago por **kilo**; muestra también bandejas).
-- `consultas-cerezas.web.app` y `consultas-arandanos.web.app` redirigen a su sección.
+- `/` — inicio de sesión y acceso a cada fundo y cultivo (último día cargado y total de la temporada).
+- `/{fundo}/cerezas` — app de cerezas (pago por **tote**). `fundo` = `copihue` o `papelucho`.
+- `/{fundo}/arandanos` — app de arándanos (pago por **kilo**; muestra también bandejas).
+- Las direcciones antiguas `/cerezas` y `/arandanos`, y los sitios `consultas-cerezas.web.app` y
+  `consultas-arandanos.web.app`, llevan a Copihue.
+- Al cargar, se rechaza un archivo de otro fundo (según `F-…` en el nombre) o de otro cultivo
+  (según el nombre o la columna Proyecto).
 
 Las dos apps comparten el mismo código (`app.html` + `src/`); el cultivo se toma de la ruta
-(en desarrollo también sirve `?cultivo=arandanos`). Sus parámetros están en `src/cultivo.js`.
+(en desarrollo también sirve `?fundo=papelucho&cultivo=arandanos`). Sus parámetros están en `src/cultivo.js`.
 
 ## Dashboard
 Indicadores con comparación contra el periodo anterior, cosecha por día y variedad, reparto por
@@ -31,7 +34,9 @@ contratista o en un día para filtrar. Lee solo los `stats` livianos de cada dí
 - En un rango de fechas el piso se evalúa día a día y luego se suma.
 
 ## Datos (Firestore)
-Cerezas usa `config`, `dias`, `cargas`; arándanos usa las mismas colecciones con prefijo `arandanos_`.
+Copihue: cerezas usa `config`, `dias`, `cargas`; arándanos usa las mismas colecciones con prefijo `arandanos_`.
+Papelucho: las mismas colecciones con el prefijo `papelucho_` delante (`papelucho_dias`,
+`papelucho_arandanos_dias`, …). Cada fundo tiene sus propios datos, tarifas, feriados y pisos.
 - `config/general`: variedades (tarifas, cuarteles), hora de tarifa horario, feriados y pisos por fecha.
 - `dias/{AAAA-MM-DD}`: resumen del día por contratista/trabajador/variedad.
 - `dias/{fecha}/lotes/{000}`: detalle completo en bloques de 500 filas.
@@ -44,7 +49,7 @@ configuración no se borra.
 ## Desarrollo
 ```bash
 npm install
-npm run dev      # http://localhost:5173/ (inicio), /cerezas, /arandanos
+npm run dev      # http://localhost:5173/ (inicio), /copihue/cerezas, /papelucho/arandanos, …
 npm run build    # genera dist/
 firebase deploy  # hosting (3 sitios) + reglas de Firestore + auth
 ```

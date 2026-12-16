@@ -1,5 +1,5 @@
-// Parámetros de cada cultivo. La misma app sirve /cerezas y /arandanos:
-// el cultivo se toma de la ruta (o de ?cultivo= en desarrollo).
+// Parámetros de cada cultivo. La misma app sirve /{fundo}/cerezas y /{fundo}/arandanos:
+// fundo y cultivo se toman de la ruta (o de ?fundo= y ?cultivo= en desarrollo).
 //
 // "Unidad de pago" es lo que se multiplica por la tarifa:
 //   cerezas   → totes (columna Cantidad)
@@ -52,15 +52,33 @@ export const CULTIVOS = {
   },
 };
 
-function cultivoActual() {
-  const id = location.pathname.split('/')[1] || new URLSearchParams(location.search).get('cultivo');
-  return CULTIVOS[id] || CULTIVOS.cerezas;
+// Fundos de El Álamo. Copihue usa las colecciones originales; Papelucho las
+// mismas con el prefijo "papelucho_", sin compartir ningún dato.
+export const FUNDOS = {
+  copihue: { id: 'copihue', nombre: 'Copihue', prefijo: '' },
+  papelucho: { id: 'papelucho', nombre: 'Papelucho', prefijo: 'papelucho_' },
+};
+
+// Rutas: /{fundo}/{cultivo}. Las antiguas /cerezas y /arandanos son de Copihue.
+function rutaActual() {
+  const [, a, b] = location.pathname.split('/');
+  const params = new URLSearchParams(location.search);
+  if (FUNDOS[a]) return { fundo: FUNDOS[a], cultivo: CULTIVOS[b] || CULTIVOS[params.get('cultivo')] || CULTIVOS.cerezas };
+  return {
+    fundo: FUNDOS[params.get('fundo')] || FUNDOS.copihue,
+    cultivo: CULTIVOS[a] || CULTIVOS[params.get('cultivo')] || CULTIVOS.cerezas,
+  };
 }
 
-export const CULTIVO = cultivoActual();
+const RUTA = rutaActual();
+export const CULTIVO = RUTA.cultivo;
+export const FUNDO = RUTA.fundo;
 
-/** Nombre de la colección de Firestore para este cultivo. */
-export const col = (nombre, cultivo = CULTIVO) => `${cultivo.prefijo}${nombre}`;
+/** Dirección de la app de un fundo y cultivo. */
+export const rutaDe = (fundo, cultivo) => `/${fundo.id}/${cultivo.id}`;
+
+/** Nombre de la colección de Firestore para un fundo y cultivo. */
+export const col = (nombre, cultivo = CULTIVO, fundo = FUNDO) => `${fundo.prefijo}${cultivo.prefijo}${nombre}`;
 
 /** Redondeo para la unidad de pago (kilos con 2 decimales). */
 export const redondear = (x) => {

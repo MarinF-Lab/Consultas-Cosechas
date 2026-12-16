@@ -9,7 +9,7 @@
 .cultivo {
   position: relative; overflow: hidden; display: flex; flex-direction: column; gap: .4rem;
   padding: 1.6rem 1.6rem 1.4rem; border-radius: 18px; color: #fff; text-decoration: none;
-  min-height: 250px; transition: transform .2s ease, box-shadow .2s ease;
+  min-height: 210px; transition: transform .2s ease, box-shadow .2s ease;
   animation: aparecer-inicio .5s both;
 }
 .cultivo + .cultivo { animation-delay: .08s; }
@@ -33,3 +33,11 @@
 @keyframes aparecer-inicio { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
 @media (max-width: 700px) { .cultivos { grid-template-columns: 1fr; } }
 @media (prefers-reduced-motion: reduce) { .cultivo { animation: none; transition: none; } .cultivo:hover { transform: none; } }
+
+/* Una sección por fundo */
+.fundo-seccion + .fundo-seccion { margin-top: 1.8rem; }
+.fundo-titulo {
+  display: flex; align-items: center; gap: .6rem; margin: 0 0 .8rem; font-size: 1.05rem;
+  color: var(--texto); letter-spacing: .01em;
+}
+.fundo-titulo::after { content: ""; flex: 1; height: 1px; background: var(--borde); }
