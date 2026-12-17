@@ -17,6 +17,7 @@
     <main>
       <form id="t-filtros" class="filtros tarjeta">
         <label class="ancho">Buscar <input id="t-buscar" placeholder="Nombre o RUT" autocomplete="off" /></label>
+        <button type="button" id="t-nfc" hidden>Escanear pulsera</button>
         <label>Contratista <select id="t-contratista"><option value="">Todos</option></select></label>
         <label>Cultivo
           <select id="t-cultivo">
@@ -32,6 +33,7 @@
         <button type="button" id="t-valores" class="secundario" aria-pressed="true">Mostrar valores</button>
         <button type="button" id="t-exportar" class="secundario" disabled>Exportar .xlsx</button>
       </form>
+      <div id="t-nfc-estado" class="nfc-estado" role="status" hidden></div>
       <div id="t-kpis" class="kpis"></div>
       <p id="t-aviso" class="aviso">Cargando…</p>
       <p class="aviso pista">Toca un trabajador para ver su ficha con todos sus días, contratistas y entregas.</p>

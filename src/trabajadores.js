@@ -77,6 +77,8 @@ async function cargar() {
     agrupar();
     llenarContratistas();
     renderLista();
+    datosListos = true;
+    if (rutPendiente) { const t = rutPendiente; rutPendiente = null; buscarPorPulsera(t); }
   } catch (err) {
     console.error(err);
     $('#t-aviso').textContent = `Error al leer los datos: ${err.message}`;
@@ -435,4 +437,99 @@ async function exportarFicha() {
     boton.textContent = texto;
     boton.disabled = false;
   }
+}
+
+// ---------- Pulseras NFC (Chrome en Android) ----------
+// La pulsera trae el RUT escrito como texto (NDEF). Se compara solo el número, sin puntos ni dígito verificador.
+let datosListos = false;
+let rutPendiente = null;
+let lectorNfc = null;
+
+const cuerpoRut = (rut) => String(rut).split('-')[0].replace(/\D/g, '');
+const formatoRut = (cuerpo, dv) => `${fmt0.format(Number(cuerpo))}${dv ? `-${dv.toUpperCase()}` : ''}`;
+
+// Saca el RUT de un texto: "12.345.678-9", "12345678-9", "RUT: 12345678K" o "123456789".
+function leerRut(texto) {
+  const t = String(texto || '');
+  let m = t.match(/(\d{1,2}\.?\d{3}\.?\d{3})\s*-\s*([\dkK])\b/);
+  if (m) return { cuerpos: [m[1].replace(/\D/g, '')], texto: formatoRut(m[1].replace(/\D/g, ''), m[2]) };
+  m = t.match(/(\d{1,2}\.?\d{3}\.?\d{3})([kK])\b/);
+  if (m) return { cuerpos: [m[1].replace(/\D/g, '')], texto: formatoRut(m[1].replace(/\D/g, ''), m[2]) };
+  m = t.replace(/\./g, '').match(/\d{7,9}/);
+  if (!m) return null;
+  const d = m[0];
+  // Sin guion no se sabe si el último dígito es el verificador: se prueban ambas formas.
+  return { cuerpos: [d, d.slice(0, -1)], texto: d };
+}
+
+function estadoNfc(tipo, html) {
+  const el = $('#t-nfc-estado');
+  el.className = `nfc-estado ${tipo}`;
+  el.innerHTML = html;
+  el.hidden = false;
+}
+
+function buscarPorPulsera(texto) {
+  const rut = leerRut(texto);
+  if (!rut) {
+    if (dlg.open) dlg.close();
+    estadoNfc('error', `La pulsera no tiene un RUT legible (contenido: “${esc(texto || 'vacío')}”).`);
+    navigator.vibrate?.([200, 100, 200]);
+    return;
+  }
+  if (!datosListos) { rutPendiente = texto; estadoNfc('info', `RUT ${esc(rut.texto)} leído. Cargando trabajadores…`); return; }
+  const t = trabajadores.find((x) => x.rut && rut.cuerpos.includes(cuerpoRut(x.rut)));
+  if (!t) {
+    if (dlg.open) dlg.close();
+    estadoNfc('error', `RUT ${esc(rut.texto)} no se encuentra registrado en Fundo ${esc(FUNDO.nombre)}.`);
+    navigator.vibrate?.([200, 100, 200]);
+    return;
+  }
+  estadoNfc('ok', `Encontrado: ${esc(t.nombre)} · RUT ${esc(t.rut)}`);
+  navigator.vibrate?.(120);
+  abrirFicha(t);
+}
+
+function textoDeRegistro(r) {
+  if (!r.data) return '';
+  try { return new TextDecoder(r.encoding || 'utf-8').decode(r.data); } catch { return ''; }
+}
+
+async function iniciarNfc() {
+  const boton = $('#t-nfc');
+  if (lectorNfc) {             // segundo toque: detener
+    lectorNfc.abort();
+    lectorNfc = null;
+    boton.classList.remove('activo');
+    boton.textContent = 'Escanear pulsera';
+    estadoNfc('info', 'Lectura de pulseras detenida.');
+    return;
+  }
+  const control = new AbortController();
+  try {
+    const lector = new NDEFReader();
+    await lector.scan({ signal: control.signal });
+    lectorNfc = control;
+    boton.classList.add('activo');
+    boton.textContent = 'Escaneando… (tocar para detener)';
+    estadoNfc('info', 'Acerca la pulsera a la parte trasera del celular.');
+    lector.addEventListener('reading', ({ message }) => {
+      const textos = message.records.map(textoDeRegistro).filter(Boolean);
+      buscarPorPulsera(textos.find((x) => leerRut(x)) || textos.join(' '));
+    }, { signal: control.signal });
+    lector.addEventListener('readingerror', () => {
+      estadoNfc('error', 'No se pudo leer la pulsera. Vuelve a acercarla.');
+    }, { signal: control.signal });
+  } catch (err) {
+    control.abort();
+    const msg = err.name === 'NotAllowedError' ? 'Permiso de NFC denegado. Actívalo en los permisos del sitio en Chrome.'
+      : err.name === 'NotSupportedError' ? 'Este celular no tiene NFC o está apagado. Actívalo en Ajustes.'
+        : `No se pudo iniciar el lector NFC: ${err.message}`;
+    estadoNfc('error', esc(msg));
+  }
+}
+
+if ('NDEFReader' in window) {
+  $('#t-nfc').hidden = false;
+  $('#t-nfc').addEventListener('click', iniciarNfc);
 }

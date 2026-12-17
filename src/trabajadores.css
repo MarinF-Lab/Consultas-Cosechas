@@ -16,6 +16,17 @@ td.envolver { white-space: normal; min-width: 180px; max-width: 320px; }
 .partes-tabla th { position: static; }
 .partes-tabla tr:last-child td { border-bottom: 0; }
 
+/* Pulseras NFC */
+#t-nfc.activo { background: #fff; color: var(--rojo); border: 1px solid var(--rojo); }
+#t-nfc.activo::before { content: ''; display: inline-block; width: .55rem; height: .55rem; margin-right: .45rem;
+  border-radius: 50%; background: var(--rojo); animation: nfc-pulso 1.2s ease-in-out infinite; }
+@keyframes nfc-pulso { 50% { opacity: .25; } }
+.nfc-estado { border-radius: 10px; padding: .7rem .9rem; margin-bottom: .8rem; font-weight: 600; border: 1px solid; }
+.nfc-estado.info { background: #f4f6f8; border-color: var(--borde); color: var(--texto, #222); font-weight: 500; }
+.nfc-estado.ok { background: #e7f2ec; border-color: #9cc9b0; color: #1f4d38; }
+.nfc-estado.error { background: #fdecee; border-color: #f0a8b2; color: #9b1b30; }
+
 @media (max-width: 700px) {
+  #t-nfc { flex: 1 1 100%; }
   #t-filtros .espacio { display: none; }
 }

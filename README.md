@@ -10,7 +10,8 @@ Publicada en: **https://consultas-cosechas.web.app**
 - `/{fundo}/arandanos` — app de arándanos (pago por **kilo**; muestra también bandejas).
 - `/copihue/trabajadores` — todos los trabajadores registrados en Copihue (cerezas y arándanos):
   RUT, nombre, contratistas, cultivo y ficha detallada por contratista y día, con entregas y Excel.
-  Los valores en pesos van ocultos por defecto.
+  Los valores en pesos van ocultos por defecto. En Chrome para Android aparece **Escanear pulsera**:
+  lee el RUT escrito en la pulsera NFC y abre la ficha, o avisa si ese RUT no está registrado.
 - Las direcciones antiguas `/cerezas` y `/arandanos`, y los sitios `consultas-cerezas.web.app` y
   `consultas-arandanos.web.app`, llevan a Copihue.
 - Al cargar, se rechaza un archivo de otro fundo (según `F-…` en el nombre) o de otro cultivo
