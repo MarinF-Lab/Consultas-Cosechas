@@ -8,6 +8,9 @@ Publicada en: **https://consultas-cosechas.web.app**
 - `/` — inicio de sesión y acceso a cada fundo y cultivo (último día cargado y total de la temporada).
 - `/{fundo}/cerezas` — app de cerezas (pago por **tote**). `fundo` = `copihue` o `papelucho`.
 - `/{fundo}/arandanos` — app de arándanos (pago por **kilo**; muestra también bandejas).
+- `/copihue/trabajadores` — todos los trabajadores registrados en Copihue (cerezas y arándanos):
+  RUT, nombre, contratistas, cultivo y ficha detallada por contratista y día, con entregas y Excel.
+  Los valores en pesos van ocultos por defecto.
 - Las direcciones antiguas `/cerezas` y `/arandanos`, y los sitios `consultas-cerezas.web.app` y
   `consultas-arandanos.web.app`, llevan a Copihue.
 - Al cargar, se rechaza un archivo de otro fundo (según `F-…` en el nombre) o de otro cultivo

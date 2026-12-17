@@ -26,10 +26,11 @@ const CLAVE_VALORES = 'ficha-ocultar-valores';
 let ocultarValores = localStorage.getItem(CLAVE_VALORES) === '1';
 
 /** Coincide por RUT; sin RUT, por nombre y contratista. */
-const esDelTrabajador = (f) => f.trabajador !== SIN_ASIGNAR && (trab.rut
-  ? f.rut === trab.rut
-  : f.trabajador === trab.trabajador && f.contratista === trab.contratista);
-const entregaDelTrabajador = (r) => (trab.rut ? r.rut === trab.rut : r.cosechero === trab.trabajador && (r.empleador || SIN_ASIGNAR) === trab.contratista);
+// Solo los días con el contratista de la fila elegida (un trabajador puede tener varios).
+const esDelTrabajador = (f) => f.trabajador !== SIN_ASIGNAR && f.contratista === trab.contratista
+  && (trab.rut ? f.rut === trab.rut : f.trabajador === trab.trabajador);
+const entregaDelTrabajador = (r) => (r.empleador || SIN_ASIGNAR) === trab.contratista
+  && (trab.rut ? r.rut === trab.rut : r.cosechero === trab.trabajador);
 
 export function iniciarFicha({ config }) {
   obtenerConfig = config;
@@ -165,8 +166,6 @@ function render() {
   const avisos = [];
   if (!diasCargados) avisos.push(`No hay días cargados entre ${fmtFecha(desde)} y ${fmtFecha(hasta)}.`);
   else if (!dias.length) avisos.push(`Sin entregas entre ${fmtFecha(desde)} y ${fmtFecha(hasta)}.`);
-  const contratistas = [...new Set(dias.flatMap((d) => [...d.contratistas]))];
-  if (contratistas.length > 1) avisos.push(`Trabajó con ${contratistas.join(', ')}.`);
   const sinTarifa = [...new Set(dias.flatMap((d) => [...d.sinTarifa]))];
   if (sinTarifa.length && !ocultarValores) avisos.push(`⚠ Variedades sin tarifa: ${sinTarifa.join(', ')}.`);
   if (dias.length) avisos.push('Toca un día para ver sus entregas.');

@@ -1,0 +1,438 @@
+// Trabajadores del fundo: todos los registrados en cerezas y arándanos, con su ficha detallada.
+import { alCambiarSesion } from './sesion.js';
+import { CULTIVOS, FUNDO, redondearCon } from './cultivo.js';
+import { calcularPagoDia, SIN_ASIGNAR } from './calculo.js';
+import { leerConfig, leerDias, leerDetalle } from './datos.js';
+import * as X from './excel.js';
+
+const $ = (sel) => document.querySelector(sel);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+const fmt0 = new Intl.NumberFormat('es-CL', { maximumFractionDigits: 0 });
+const fmt2 = new Intl.NumberFormat('es-CL', { maximumFractionDigits: 2 });
+const fmt$ = (n) => `$${fmt0.format(Math.round(n))}`;
+const fmtFecha = (iso) => iso.split('-').reverse().join('-');
+const DIAS_SEMANA = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'];
+const diaSemana = (iso) => DIAS_SEMANA[new Date(`${iso}T12:00:00`).getDay()];
+const r2 = (x) => Math.round(x * 100) / 100;
+const NOMBRE_CULTIVO = { cerezas: 'Cerezas', arandanos: 'Arándanos' };
+const COLOR = { principal: '#2e6b4f', claro: '#e7f2ec' };
+
+// ---------- Identidad ----------
+document.title = `Trabajadores · ${FUNDO.nombre}`;
+document.querySelectorAll('[data-fundo]').forEach((el) => { el.textContent = `Fundo ${FUNDO.nombre}`; });
+{
+  const r = document.documentElement.style;
+  r.setProperty('--rojo', COLOR.principal);
+  r.setProperty('--rojo-claro', COLOR.claro);
+}
+X.usarColores(COLOR.principal, COLOR.claro);
+
+// ---------- Valores (pago): ocultos por defecto, igual que en la ficha de pago ----------
+const CLAVE_VALORES = 'ficha-ocultar-valores';
+let ocultarValores = localStorage.getItem(CLAVE_VALORES) !== '0';
+function botonesValores() {
+  document.querySelectorAll('#t-valores, #ficha-valores').forEach((b) => {
+    b.textContent = ocultarValores ? 'Mostrar valores' : 'Ocultar valores';
+    b.setAttribute('aria-pressed', String(ocultarValores));
+    b.classList.toggle('activo', ocultarValores);
+  });
+}
+document.querySelectorAll('#t-valores, #ficha-valores').forEach((b) => b.addEventListener('click', () => {
+  ocultarValores = !ocultarValores;
+  localStorage.setItem(CLAVE_VALORES, ocultarValores ? '1' : '0');
+  botonesValores();
+  if (registros.length) renderLista();
+  if ($('#ficha').open) renderFicha();
+}));
+botonesValores();
+
+// ---------- Datos ----------
+// Un registro por trabajador, día, cultivo y contratista.
+// cantidad: totes (cerezas) o bandejas (arándanos); kilos: solo arándanos.
+let registros = [];
+let trabajadores = [];  // agregados por persona
+let temporada = { desde: '', hasta: '' };
+
+alCambiarSesion(async (usuario) => {
+  if (!usuario) { location.replace('/'); return; }
+  $('#vista-app').hidden = false;
+  await cargar();
+});
+
+async function cargar() {
+  try {
+    const partes = await Promise.all(Object.values(CULTIVOS).map(async (c) => {
+      const [config, dias] = await Promise.all([leerConfig(c), leerDias('0000-00-00', '9999-99-99', c)]);
+      return dias.flatMap((d) => calcularPagoDia((d.resumen || []).filter((f) => f.trabajador !== SIN_ASIGNAR), d.fecha, config, c)
+        .map((p) => ({
+          cultivo: c.id, fecha: d.fecha, contratista: p.contratista, trabajador: p.trabajador, rut: p.rut || '',
+          cantidad: c.envase ? p.envases : p.totalTotes,
+          kilos: c.campoPago === 'pesoNeto' ? redondearCon(p.totalTotes, c) : null,
+          pago: p.pagoTotal, ajuste: p.ajustePiso, aplicaPiso: p.aplicaPiso, sinTarifa: p.sinTarifa,
+        })));
+    }));
+    registros = partes.flat().sort((a, b) => a.fecha.localeCompare(b.fecha));
+    const fechas = registros.map((r) => r.fecha);
+    temporada = { desde: fechas[0] || '', hasta: fechas[fechas.length - 1] || '' };
+    agrupar();
+    llenarContratistas();
+    renderLista();
+  } catch (err) {
+    console.error(err);
+    $('#t-aviso').textContent = `Error al leer los datos: ${err.message}`;
+  }
+}
+
+const claveDe = (r) => r.rut || `nombre:${r.trabajador}`;
+
+function agrupar() {
+  const mapa = new Map();
+  for (const r of registros) {
+    const k = claveDe(r);
+    let t = mapa.get(k);
+    if (!t) {
+      t = { clave: k, rut: r.rut, nombre: r.trabajador, nombres: new Set(), contratistas: new Set(), cultivos: new Set(),
+        fechas: new Set(), primero: r.fecha, ultimo: r.fecha, totes: 0, kilos: 0, bandejas: 0, pago: 0 };
+      mapa.set(k, t);
+    }
+    t.nombres.add(r.trabajador);
+    t.contratistas.add(r.contratista);
+    t.cultivos.add(r.cultivo);
+    t.fechas.add(r.fecha);
+    t.ultimo = r.fecha;
+    if (r.cultivo === 'cerezas') t.totes += r.cantidad;
+    else { t.kilos += r.kilos; t.bandejas += r.cantidad; }
+    t.pago += r.pago;
+  }
+  trabajadores = [...mapa.values()].sort((a, b) => a.nombre.localeCompare(b.nombre));
+}
+
+const textoCultivo = (t) => (t.cultivos.size > 1 ? 'Ambos' : NOMBRE_CULTIVO[[...t.cultivos][0]]);
+
+function llenarContratistas() {
+  const lista = [...new Set(registros.map((r) => r.contratista))].sort();
+  $('#t-contratista').innerHTML = '<option value="">Todos</option>' + lista.map((c) => `<option>${esc(c)}</option>`).join('');
+}
+
+// ---------- Lista ----------
+['#t-buscar', '#t-contratista', '#t-cultivo'].forEach((s) => $(s).addEventListener('input', renderLista));
+$('#t-filtros').addEventListener('submit', (e) => e.preventDefault());
+
+function filtrados() {
+  const buscar = $('#t-buscar').value.trim().toLowerCase();
+  const contratista = $('#t-contratista').value;
+  const cultivo = $('#t-cultivo').value;
+  return trabajadores.filter((t) => {
+    if (buscar && !t.nombre.toLowerCase().includes(buscar) && !t.rut.toLowerCase().includes(buscar)) return false;
+    if (contratista && !t.contratistas.has(contratista)) return false;
+    if (cultivo === 'ambos' && t.cultivos.size < 2) return false;
+    if (cultivo === 'cerezas' || cultivo === 'arandanos') { if (!t.cultivos.has(cultivo)) return false; }
+    if (cultivo === 'solo-cerezas' && (t.cultivos.size > 1 || !t.cultivos.has('cerezas'))) return false;
+    if (cultivo === 'solo-arandanos' && (t.cultivos.size > 1 || !t.cultivos.has('arandanos'))) return false;
+    return true;
+  });
+}
+
+function columnasLista() {
+  return [
+    { t: 'RUT', v: (t) => t.rut },
+    { t: 'Nombre', v: (t) => t.nombre },
+    { t: 'Contratistas', v: (t) => [...t.contratistas].join(', '), ancho: 34 },
+    { t: 'Cultivo', v: textoCultivo },
+    { t: 'Días', n: true, v: (t) => t.fechas.size },
+    { t: 'Primer día', v: (t) => fmtFecha(t.primero) },
+    { t: 'Último día', v: (t) => fmtFecha(t.ultimo) },
+    { t: 'Totes cereza', n: true, v: (t) => t.totes },
+    { t: 'Kilos arándano', n: true, kg: true, v: (t) => r2(t.kilos) },
+    { t: 'Bandejas', n: true, v: (t) => t.bandejas },
+    ...(ocultarValores ? [] : [{ t: 'Pago total', n: true, $: true, v: (t) => t.pago }]),
+  ];
+}
+
+let visibles = [];
+function renderLista() {
+  const lista = filtrados();
+  visibles = lista;
+  const cuenta = (fn) => trabajadores.filter(fn).length;
+  $('#t-kpis').innerHTML = [
+    ['Trabajadores', fmt0.format(trabajadores.length)],
+    ['En cerezas', fmt0.format(cuenta((t) => t.cultivos.has('cerezas')))],
+    ['En arándanos', fmt0.format(cuenta((t) => t.cultivos.has('arandanos')))],
+    ['En ambos', fmt0.format(cuenta((t) => t.cultivos.size > 1))],
+    ['Con más de un contratista', fmt0.format(cuenta((t) => t.contratistas.size > 1))],
+  ].map(([t, v]) => `<div class="kpi"><span>${t}</span><b>${v}</b></div>`).join('');
+  $('#t-aviso').textContent = registros.length
+    ? `Temporada ${fmtFecha(temporada.desde)} a ${fmtFecha(temporada.hasta)} · mostrando ${fmt0.format(lista.length)} de ${fmt0.format(trabajadores.length)}.`
+    : 'Aún no hay días cargados en este fundo.';
+
+  const cols = columnasLista();
+  const celda = (c, t) => {
+    const v = c.v(t);
+    if (c.$) return fmt$(v);
+    if (c.n) return v ? (c.kg ? fmt2.format(v) : fmt0.format(v)) : '';
+    if (c.t === 'Cultivo') return `<span class="etq ${v === 'Ambos' ? 'ambos' : v === 'Cerezas' ? 'cerezas' : 'arandanos'}">${esc(v)}</span>`;
+    return esc(v);
+  };
+  $('#t-tabla').innerHTML = `<thead><tr>${cols.map((c) => `<th class="${c.n ? 'num' : ''}">${c.t}</th>`).join('')}</tr></thead>
+    <tbody>${lista.map((t, i) => `<tr class="clicable" data-i="${i}" tabindex="0" title="Ver ficha de ${esc(t.nombre)}">${
+      cols.map((c) => `<td class="${c.n ? 'num' : ''}${c.ancho ? ' envolver' : ''}">${celda(c, t)}</td>`).join('')}</tr>`).join('')}</tbody>`;
+  $('#t-exportar').disabled = !lista.length;
+}
+
+$('#t-tabla').addEventListener('click', (e) => {
+  const t = visibles[e.target.closest('tbody tr[data-i]')?.dataset.i];
+  if (t) abrirFicha(t);
+});
+$('#t-tabla').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' && e.target.matches('tr[data-i]')) e.target.click();
+});
+
+$('#t-exportar').addEventListener('click', async () => {
+  const lista = filtrados();
+  const cols = columnasLista();
+  const datos = [
+    X.titulo(`Trabajadores — Fundo ${FUNDO.nombre}`, cols.length),
+    ...X.bloque([
+      ['Temporada', `${fmtFecha(temporada.desde)} a ${fmtFecha(temporada.hasta)}`],
+      ['Trabajadores', lista.length],
+      ['Contratista', $('#t-contratista').value || 'Todos'],
+      ['Cultivo', $('#t-cultivo').selectedOptions[0].textContent],
+    ], [1, 2, 2, 2]),
+    X.filaVacia(),
+    X.encabezado(cols.map((c) => c.t)),
+    ...lista.map((t, i) => X.fila(cols.map((c) => ({ v: c.v(t), f: c.$ ? X.FORMATO.pesos : c.kg ? X.FORMATO.kg : X.FORMATO.entero })), { zebra: i % 2 === 1 })),
+  ];
+  await X.guardar([{
+    sheet: 'Trabajadores', data: datos, stickyRowsCount: 5, showGridLines: false,
+    columns: X.anchos(cols.map((c) => (c.ancho || (c.t === 'Nombre' ? 28 : c.n ? 13 : 12)))),
+  }], `trabajadores_${FUNDO.id}.xlsx`);
+});
+
+// ---------- Ficha detallada ----------
+let ficha = null;            // trabajador abierto
+const abiertos = new Set();  // filas desplegadas (fecha|cultivo|contratista)
+const detalles = new Map();  // fecha|cultivo → entregas del día
+
+const dlg = $('#ficha');
+$('#ficha-cerrar').addEventListener('click', () => dlg.close());
+dlg.addEventListener('click', (e) => { if (e.target === dlg) dlg.close(); });
+$('#ficha-filtros').addEventListener('submit', (e) => { e.preventDefault(); renderFicha(); });
+['#fi-contratista', '#fi-cultivo'].forEach((s) => $(s).addEventListener('change', renderFicha));
+$('#ficha-temporada').addEventListener('click', () => {
+  $('#fi-desde').value = temporada.desde;
+  $('#fi-hasta').value = temporada.hasta;
+  renderFicha();
+});
+$('#ficha-tabla').addEventListener('click', (e) => {
+  const tr = e.target.closest('tr[data-fila]');
+  if (tr) alternar(tr.dataset.fila);
+});
+$('#ficha-exportar').addEventListener('click', exportarFicha);
+
+function abrirFicha(t) {
+  ficha = t;
+  abiertos.clear();
+  $('#ficha-nombre').textContent = t.nombre;
+  $('#ficha-sub').textContent = [t.rut && `RUT ${t.rut}`, textoCultivo(t), [...t.contratistas].join(', ')].filter(Boolean).join(' · ');
+  $('#fi-desde').value = temporada.desde;
+  $('#fi-hasta').value = temporada.hasta;
+  $('#fi-contratista').innerHTML = '<option value="">Todos</option>' + [...t.contratistas].sort().map((c) => `<option>${esc(c)}</option>`).join('');
+  $('#fi-cultivo').value = '';
+  if (!dlg.open) dlg.showModal();
+  dlg.querySelector('.ficha-caja').scrollTop = 0;
+  renderFicha();
+}
+
+function filasFicha() {
+  const desde = $('#fi-desde').value || '0000';
+  const hasta = $('#fi-hasta').value || '9999';
+  const contratista = $('#fi-contratista').value;
+  const cultivo = $('#fi-cultivo').value;
+  return registros.filter((r) => claveDe(r) === ficha.clave && r.fecha >= desde && r.fecha <= hasta
+    && (!contratista || r.contratista === contratista) && (!cultivo || r.cultivo === cultivo));
+}
+
+const idFila = (r) => `${r.fecha}|${r.cultivo}|${r.contratista}`;
+const unidadDe = (cultivo) => (cultivo === 'cerezas' ? 'totes' : 'bandejas');
+
+function renderFicha() {
+  if (!ficha) return;
+  const filas = filasFicha();
+  const suma = (lista, fn) => lista.reduce((s, r) => s + fn(r), 0);
+  const cer = filas.filter((r) => r.cultivo === 'cerezas');
+  const ara = filas.filter((r) => r.cultivo === 'arandanos');
+  const dias = (lista) => new Set(lista.map((r) => r.fecha)).size;
+
+  $('#ficha-kpis').innerHTML = [
+    ['Días trabajados', fmt0.format(dias(filas))],
+    ['Contratistas', fmt0.format(new Set(filas.map((r) => r.contratista)).size)],
+    ...(cer.length ? [['Totes cereza', `${fmt0.format(suma(cer, (r) => r.cantidad))} <small>(${dias(cer)} días)</small>`]] : []),
+    ...(ara.length ? [
+      ['Kilos arándano', `${fmt2.format(r2(suma(ara, (r) => r.kilos)))} <small>(${dias(ara)} días)</small>`],
+      ['Bandejas', fmt0.format(suma(ara, (r) => r.cantidad))],
+    ] : []),
+    ...(ocultarValores ? [] : [
+      ['Pago total', fmt$(suma(filas, (r) => r.pago))],
+      ['Ajuste por piso', fmt$(suma(filas, (r) => r.ajuste))],
+    ]),
+  ].map(([t, v]) => `<div class="kpi"><span>${t}</span><b>${v}</b></div>`).join('');
+
+  // Resumen por cultivo y contratista
+  const grupos = new Map();
+  for (const r of filas) {
+    const k = `${r.cultivo}|${r.contratista}`;
+    const g = grupos.get(k) || grupos.set(k, { cultivo: r.cultivo, contratista: r.contratista, fechas: [], cantidad: 0, kilos: 0, pago: 0 }).get(k);
+    g.fechas.push(r.fecha); g.cantidad += r.cantidad; g.kilos += r.kilos || 0; g.pago += r.pago;
+  }
+  $('#ficha-partes').innerHTML = grupos.size ? `<table class="partes-tabla"><thead><tr><th>Cultivo</th><th>Contratista</th><th class="num">Días</th><th>Desde</th><th>Hasta</th><th class="num">Cantidad</th><th class="num">Kilos</th>${ocultarValores ? '' : '<th class="num">Pago</th>'}</tr></thead><tbody>${
+    [...grupos.values()].map((g) => `<tr><td><span class="etq ${g.cultivo}">${NOMBRE_CULTIVO[g.cultivo]}</span></td><td>${esc(g.contratista)}</td>
+      <td class="num">${new Set(g.fechas).size}</td><td>${fmtFecha(g.fechas[0])}</td><td>${fmtFecha(g.fechas[g.fechas.length - 1])}</td>
+      <td class="num">${fmt0.format(g.cantidad)} ${unidadDe(g.cultivo)}</td><td class="num">${g.cultivo === 'arandanos' ? fmt2.format(r2(g.kilos)) : ''}</td>
+      ${ocultarValores ? '' : `<td class="num">${fmt$(g.pago)}</td>`}</tr>`).join('')}</tbody></table>` : '';
+
+  const sinTarifa = [...new Set(filas.flatMap((r) => r.sinTarifa))];
+  $('#ficha-aviso').textContent = filas.length
+    ? `Toca un día para ver sus entregas.${!ocultarValores && sinTarifa.length ? `  ⚠ Variedades sin tarifa: ${sinTarifa.join(', ')}.` : ''}`
+    : 'Sin entregas con estos filtros.';
+
+  renderTablaFicha(filas);
+  $('#ficha-exportar').disabled = !filas.length;
+}
+
+function renderTablaFicha(filas) {
+  const n = ocultarValores ? 6 : 8;
+  const cuerpo = filas.map((r) => {
+    const id = idFila(r);
+    const abierto = abiertos.has(id);
+    return `<tr class="dia${abierto ? ' abierto' : ''}" data-fila="${esc(id)}" tabindex="0" aria-expanded="${abierto}">
+      <td class="flecha">${abierto ? '▾' : '▸'}</td>
+      <td>${fmtFecha(r.fecha)} ${diaSemana(r.fecha)}</td>
+      <td><span class="etq ${r.cultivo}">${NOMBRE_CULTIVO[r.cultivo]}</span></td>
+      <td>${esc(r.contratista)}</td>
+      <td class="num">${fmt0.format(r.cantidad)} ${unidadDe(r.cultivo)}</td>
+      <td class="num">${r.kilos != null ? fmt2.format(r.kilos) : ''}</td>
+      ${ocultarValores ? '' : `<td class="num"><b>${fmt$(r.pago)}</b></td><td>${r.aplicaPiso ? 'Sí' : 'No'}</td>`}
+    </tr>${abierto ? filaEntregas(r, n) : ''}`;
+  }).join('');
+  $('#ficha-tabla').innerHTML = `<thead><tr><th></th><th>Fecha</th><th>Cultivo</th><th>Contratista</th><th class="num">Cantidad</th><th class="num">Kilos</th>${
+    ocultarValores ? '' : '<th class="num">Pago del día</th><th>Piso aplicado</th>'}</tr></thead><tbody>${cuerpo}</tbody>`;
+}
+
+const COLS_ENTREGA = [
+  { t: 'Hora', v: (e) => (e.hora || '').slice(0, 5) },
+  { t: 'Variedad', v: (e) => e.variedad },
+  { t: 'Cuartel', v: (e) => e.cuartel },
+  { t: 'Cantidad', n: true, v: (e) => e.cantidad || 0 },
+  { t: 'Kg neto', n: true, kg: true, v: (e) => e.pesoNeto || 0 },
+  { t: 'Digitador', v: (e) => e.digitador },
+  { t: 'Registro', v: (e) => (e.id != null ? String(e.id) : '') },
+];
+
+const entregasDe = (r) => {
+  const lista = detalles.get(`${r.fecha}|${r.cultivo}`);
+  if (!Array.isArray(lista)) return lista;
+  return lista.filter((e) => (e.empleador || SIN_ASIGNAR) === r.contratista
+    && (r.rut ? e.rut === r.rut : e.cosechero === r.trabajador));
+};
+
+function filaEntregas(r, colspan) {
+  const lista = entregasDe(r);
+  let contenido;
+  if (!lista) contenido = '<p class="aviso">Cargando entregas…</p>';
+  else if (lista.error) contenido = `<p class="aviso">Error: ${esc(lista.error)}</p>`;
+  else {
+    contenido = `<table class="entregas"><thead><tr>${COLS_ENTREGA.map((c) => `<th class="${c.n ? 'num' : ''}">${c.t}</th>`).join('')}</tr></thead>
+      <tbody>${lista.map((e) => `<tr>${COLS_ENTREGA.map((c) => {
+        const v = c.v(e);
+        return `<td class="${c.n ? 'num' : ''}">${c.n ? (c.kg ? fmt2.format(v) : fmt0.format(v)) : esc(v)}</td>`;
+      }).join('')}</tr>`).join('')}</tbody></table>
+      <p class="aviso">${lista.length} ${lista.length === 1 ? 'entrega' : 'entregas'}.</p>`;
+  }
+  return `<tr class="entregas-fila"><td colspan="${colspan}"><div class="entregas-caja">${contenido}</div></td></tr>`;
+}
+
+async function cargarDetalle(fecha, cultivo) {
+  const k = `${fecha}|${cultivo}`;
+  if (Array.isArray(detalles.get(k))) return;
+  try {
+    detalles.set(k, await leerDetalle(fecha, CULTIVOS[cultivo]));
+  } catch (err) {
+    console.error(err);
+    detalles.set(k, { error: err.message });
+  }
+}
+
+async function alternar(id) {
+  if (abiertos.has(id)) abiertos.delete(id);
+  else abiertos.add(id);
+  renderTablaFicha(filasFicha());
+  if (abiertos.has(id)) {
+    const [fecha, cultivo] = id.split('|');
+    await cargarDetalle(fecha, cultivo);
+    renderTablaFicha(filasFicha());
+  }
+}
+
+async function exportarFicha() {
+  const filas = filasFicha();
+  if (!filas.length) return;
+  const boton = $('#ficha-exportar');
+  const texto = boton.textContent;
+  boton.disabled = true;
+  boton.textContent = 'Preparando…';
+  try {
+    for (const r of filas) await cargarDetalle(r.fecha, r.cultivo);
+    const conValores = !ocultarValores;
+    const suma = (lista, fn) => lista.reduce((s, r) => s + fn(r), 0);
+    const cer = filas.filter((r) => r.cultivo === 'cerezas');
+    const ara = filas.filter((r) => r.cultivo === 'arandanos');
+    const titulos = ['Fecha', 'Cultivo', 'Contratista', 'Hora', 'Variedad', 'Cuartel', 'Cantidad', 'Kg neto', 'Digitador', 'Registro',
+      ...(conValores ? ['Pago del día', 'Piso aplicado'] : [])];
+    const cabecera = [
+      X.titulo(`Ficha del trabajador — Fundo ${FUNDO.nombre}`, titulos.length),
+      ...X.bloque([
+        ['Trabajador', ficha.nombre],
+        ['RUT', ficha.rut || '—'],
+        ['Contratistas', [...new Set(filas.map((r) => r.contratista))].join(', ')],
+        ['Periodo', `${fmtFecha($('#fi-desde').value)} a ${fmtFecha($('#fi-hasta').value)}`],
+        ['Días trabajados', new Set(filas.map((r) => r.fecha)).size],
+        ['Totes cereza', suma(cer, (r) => r.cantidad)],
+        ['Kilos arándano', r2(suma(ara, (r) => r.kilos)), X.FORMATO.kg],
+        ['Bandejas', suma(ara, (r) => r.cantidad)],
+        ...(conValores ? [
+          ['Pago total', Math.round(suma(filas, (r) => r.pago)), X.FORMATO.pesos],
+          ['Ajuste por piso', Math.round(suma(filas, (r) => r.ajuste)), X.FORMATO.pesos],
+        ] : []),
+      ], [1, 3, 2, 3]),
+      X.filaVacia(),
+    ];
+    const cuerpo = [];
+    for (const r of filas) {
+      const lista = entregasDe(r);
+      const entregas = Array.isArray(lista) ? lista : [];
+      const kg = r2(suma(entregas, (e) => e.pesoNeto || 0));
+      cuerpo.push(X.fila([
+        `${fmtFecha(r.fecha)} ${diaSemana(r.fecha)}`, NOMBRE_CULTIVO[r.cultivo], r.contratista, '', '', '',
+        { v: r.cantidad, f: X.FORMATO.entero }, { v: kg, f: X.FORMATO.kg }, '',
+        `${entregas.length} ${entregas.length === 1 ? 'entrega' : 'entregas'}`,
+        ...(conValores ? [{ v: Math.round(r.pago), f: X.FORMATO.pesos }, r.aplicaPiso ? 'Sí' : 'No'] : []),
+      ], { destacado: true }));
+      entregas.forEach((e, i) => cuerpo.push(X.fila([
+        '', '', '', (e.hora || '').slice(0, 5), e.variedad, e.cuartel,
+        { v: e.cantidad || 0, f: X.FORMATO.entero }, { v: e.pesoNeto || 0, f: X.FORMATO.kg }, e.digitador,
+        e.id != null ? String(e.id) : '', ...(conValores ? ['', ''] : []),
+      ], { zebra: i % 2 === 1, estilo: { textColor: '#3d434b' } })));
+    }
+    const nombre = `ficha_${FUNDO.id}_${(ficha.rut || ficha.nombre).replace(/[^\w-]+/g, '_')}.xlsx`;
+    await X.guardar([{
+      sheet: 'Ficha', data: [...cabecera, X.encabezado(titulos), ...cuerpo], stickyRowsCount: cabecera.length + 1, showGridLines: false,
+      columns: X.anchos([16, 11, 26, 8, 20, 9, 10, 10, 18, 12, ...(conValores ? [14, 10] : [])]),
+    }], nombre);
+  } catch (err) {
+    console.error(err);
+    $('#ficha-aviso').textContent = `Error al exportar: ${err.message}`;
+  } finally {
+    boton.textContent = texto;
+    boton.disabled = false;
+  }
+}

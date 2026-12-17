@@ -55,7 +55,7 @@ export const CULTIVOS = {
 // Fundos de El Álamo. Copihue usa las colecciones originales; Papelucho las
 // mismas con el prefijo "papelucho_", sin compartir ningún dato.
 export const FUNDOS = {
-  copihue: { id: 'copihue', nombre: 'Copihue', prefijo: '' },
+  copihue: { id: 'copihue', nombre: 'Copihue', prefijo: '', trabajadores: true },
   papelucho: { id: 'papelucho', nombre: 'Papelucho', prefijo: 'papelucho_' },
 };
 
@@ -80,8 +80,9 @@ export const rutaDe = (fundo, cultivo) => `/${fundo.id}/${cultivo.id}`;
 /** Nombre de la colección de Firestore para un fundo y cultivo. */
 export const col = (nombre, cultivo = CULTIVO, fundo = FUNDO) => `${fundo.prefijo}${cultivo.prefijo}${nombre}`;
 
-/** Redondeo para la unidad de pago (kilos con 2 decimales). */
-export const redondear = (x) => {
-  const f = 10 ** CULTIVO.decimales;
+/** Redondeo para la unidad de pago de un cultivo (kilos con 2 decimales). */
+export const redondearCon = (x, cultivo) => {
+  const f = 10 ** cultivo.decimales;
   return Math.round(x * f) / f;
 };
+export const redondear = (x) => redondearCon(x, CULTIVO);

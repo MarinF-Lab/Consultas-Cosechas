@@ -22,6 +22,22 @@ for (const f of Object.values(FUNDOS)) {
     a.href = rutaDe(f, CULTIVOS[a.dataset.cultivo]);
     a.querySelector('[data-detalle]').id = `det-${f.id}-${a.dataset.cultivo}`;
   });
+  if (f.trabajadores) {
+    caja.insertAdjacentHTML('beforeend', `
+      <a class="cultivo trabajadores" href="/${f.id}/trabajadores">
+        <svg class="icono" viewBox="0 0 64 64" aria-hidden="true">
+          <circle cx="24" cy="22" r="9" fill="#2e6b4f"/>
+          <path d="M8 50c0-10 7-17 16-17s16 7 16 17Z" fill="#2e6b4f"/>
+          <circle cx="44" cy="25" r="7.5" fill="#6fae8c"/>
+          <path d="M34 51c1-9 5-15 11-15 7 0 12 6 12 15Z" fill="#6fae8c"/>
+        </svg>
+        <div class="texto">
+          <h2>Trabajadores</h2>
+          <p class="detalle">Todos los registrados en cerezas y arándanos: RUT, contratistas, días y ficha de cada uno.</p>
+        </div>
+        <span class="entrar">Entrar →</span>
+      </a>`);
+  }
 }
 
 alCambiarSesion((usuario) => {

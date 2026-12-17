@@ -1,0 +1,21 @@
+/* Trabajadores del fundo */
+#t-filtros .ancho { flex: 1 1 220px; }
+#t-filtros .espacio { flex: 1; }
+#t-valores.activo { background: var(--rojo); color: #fff; }
+#t-tabla tbody tr.clicable { cursor: pointer; }
+#t-tabla tbody tr.clicable:hover td, #t-tabla tbody tr.clicable:focus-visible td { background: var(--rojo-claro); }
+#t-tabla tbody tr.clicable:focus-visible { outline: none; }
+td.envolver { white-space: normal; min-width: 180px; max-width: 320px; }
+
+.etq { display: inline-block; font-size: .75rem; font-weight: 600; padding: .12rem .5rem; border-radius: 999px; white-space: nowrap; }
+.etq.cerezas { background: #f8e8eb; color: #9b1b30; }
+.etq.arandanos { background: #ecedfb; color: #3b3f9e; }
+.etq.ambos { background: #e7f2ec; color: #2e6b4f; }
+
+.partes:not(:empty) { background: #fff; border: 1px solid var(--borde); border-radius: 10px; margin-bottom: .8rem; overflow-x: auto; }
+.partes-tabla th { position: static; }
+.partes-tabla tr:last-child td { border-bottom: 0; }
+
+@media (max-width: 700px) {
+  #t-filtros .espacio { display: none; }
+}

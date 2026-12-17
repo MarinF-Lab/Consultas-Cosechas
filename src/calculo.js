@@ -1,6 +1,8 @@
 // Agregación de registros y cálculo de pago.
 // "totes" en este archivo = unidad de pago del cultivo (totes en cerezas, kilos en arándanos).
-import { CULTIVO, redondear } from './cultivo.js';
+import { CULTIVO, redondear as redondearActual, redondearCon } from './cultivo.js';
+
+let redondear = redondearActual;
 
 export const SIN_ASIGNAR = '(Sin asignar)';
 export const TIPOS_TARIFA = ['normal', 'horario', 'festivo'];
@@ -119,7 +121,18 @@ export const totalDe = (valor) => Object.values(porHoraDe(valor)).reduce((s, n) 
  * Pago = Σ totes × tarifa aplicable; si hay piso para la fecha y el pago
  * es menor, se paga el piso (solo a trabajadores identificados).
  */
-export function calcularPagoDia(resumen, fecha, config) {
+/** Pago de un día; `cultivo` permite calcular otro cultivo (p. ej. en Trabajadores). */
+export function calcularPagoDia(resumen, fecha, config, cultivo = CULTIVO) {
+  const previo = redondear;
+  redondear = (x) => redondearCon(x, cultivo);
+  try {
+    return pagoDia(resumen, fecha, config);
+  } finally {
+    redondear = previo;
+  }
+}
+
+function pagoDia(resumen, fecha, config) {
   const variedades = Object.fromEntries((config.variedades || []).map((v) => [v.nombre, tarifasVigentes(v, fecha, config)]));
   const piso = Number(config.pisos?.[fecha]) || 0;
   const festivo = esFestivo(fecha, config);

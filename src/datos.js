@@ -16,18 +16,19 @@ import {
 } from 'firebase/firestore';
 import { db } from './firebase.js';
 import { resumirDia, calcularStats } from './calculo.js';
-import { col } from './cultivo.js';
+import { col, CULTIVO } from './cultivo.js';
 
 const TAM_LOTE = 500;
 const MAX_OPS_BATCH = 450;
 const refConfig = doc(db, col('config'), 'general');
+const refConfigDe = (cultivo) => doc(db, col('config', cultivo), 'general');
 const idLote = (n) => String(n).padStart(3, '0');
 
 // Feriados de Chile en la temporada 2026-2027 (editables en Configuración).
 const FERIADOS_INICIALES = ['2026-12-08', '2026-12-25', '2027-01-01', '2027-03-26', '2027-03-27'];
 
-export async function leerConfig() {
-  const snap = await getDoc(refConfig);
+export async function leerConfig(cultivo = CULTIVO) {
+  const snap = await getDoc(refConfigDe(cultivo));
   const data = snap.exists() ? snap.data() : {};
   return {
     variedades: data.variedades || [],
@@ -65,8 +66,8 @@ const expandir = (fecha, x) => ({
 });
 const claveRegistro = (r) => r.id || `${r.fecha}|${r.hora}|${r.rut}|${r.cuartel}|${r.variedad}`;
 
-export async function leerDetalle(fecha) {
-  const snap = await getDocs(collection(db, col('dias'), fecha, 'lotes'));
+export async function leerDetalle(fecha, cultivo = CULTIVO) {
+  const snap = await getDocs(collection(db, col('dias', cultivo), fecha, 'lotes'));
   return snap.docs.flatMap((d) => d.data().filas.map((x) => expandir(fecha, x)));
 }
 
@@ -139,18 +140,18 @@ export async function eliminarDias(fechas) {
 }
 
 /** Fechas cargadas, opcionalmente dentro de un rango. */
-export async function fechasCargadas(desde, hasta) {
+export async function fechasCargadas(desde, hasta, cultivo = CULTIVO) {
   const filtros = [];
   if (desde) filtros.push(where('fecha', '>=', desde));
   if (hasta) filtros.push(where('fecha', '<=', hasta));
-  const snap = await getDocs(query(collection(db, col('cargas')), ...filtros));
+  const snap = await getDocs(query(collection(db, col('cargas', cultivo)), ...filtros));
   return snap.docs.map((d) => d.id);
 }
 
 /** Días cargados entre dos fechas (inclusive), con su resumen. */
-export async function leerDias(desde, hasta) {
+export async function leerDias(desde, hasta, cultivo = CULTIVO) {
   const q = query(
-    collection(db, col('dias')),
+    collection(db, col('dias', cultivo)),
     where(documentId(), '>=', desde),
     where(documentId(), '<=', hasta),
   );

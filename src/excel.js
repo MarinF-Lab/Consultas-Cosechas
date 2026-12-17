@@ -1,8 +1,11 @@
 // Formato común de las planillas exportadas: títulos, bloques de datos y tablas con bordes.
 import { CULTIVO } from './cultivo.js';
 
-const PRINCIPAL = CULTIVO.colores.principal;
-const CLARO = CULTIVO.colores.claro;
+let PRINCIPAL = CULTIVO.colores.principal;
+let CLARO = CULTIVO.colores.claro;
+
+/** Cambia los colores de las planillas (p. ej. en Trabajadores, que no es de un cultivo). */
+export function usarColores(principal, claro) { PRINCIPAL = principal; CLARO = claro; }
 const BORDE = '#b8bec7';
 const ZEBRA = '#f6f7f9';
 const FUENTE = { fontFamily: 'Calibri', fontSize: 11 };
