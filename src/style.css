@@ -132,12 +132,7 @@ label.en-linea { flex-direction: row; align-items: center; gap: .5rem; margin-bo
 .g { height: 300px; width: 100%; }
 .g-alto { height: 380px; }
 #g-dias { cursor: pointer; }
-.cu-controles { display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; margin-bottom: .4rem; }
-.cu-controles select { min-width: 190px; }
-.cu-controles button { padding: .35rem .75rem; }
-.cu-controles button:disabled { opacity: .4; cursor: default; }
-.cu-tabla { max-height: 420px; margin-top: .6rem; }
-.cu-tabla tr.subtotal td { font-weight: 700; background: #f6f7f9; }
+.cu-total { margin: 0 0 .4rem; }
 .punto { display: inline-block; width: .65rem; height: .65rem; border-radius: 3px; margin-right: .45rem; vertical-align: middle; }
 
 @keyframes aparecer { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }

@@ -48,8 +48,9 @@ Las dos apps comparten el mismo código (`app.html` + `src/`); el cultivo se tom
 Indicadores con comparación contra el periodo anterior, cosecha por día y variedad, reparto por
 variedad, contratistas, top 15 trabajadores, ritmo por hora y calendario. Clic en la dona, en un
 contratista o en un día para filtrar. Lee solo los `stats` livianos de cada día.
-La tarjeta **Variedades por cuartel** muestra, para un día (◀ ▶ o clic en el gráfico por día) o todo el
-rango, lo cosechado por cuartel y variedad. Usa `stats.cuar` de cada día en `cargas`; los días cargados
+La tarjeta **Variedades por cuartel** sigue los filtros generales (fechas, contratista, variedad): con un
+solo día (p. ej. **Último día**) muestra barras horizontales de mayor a menor con totes, kilos y % del día;
+con varios días, barras por cuartel y variedad. El detalle (totes y kilos por variedad) va en el tooltip. Usa `stats.cuar` de cada día en `cargas`; los días cargados
 antes se completan automáticamente la primera vez que se abre el dashboard.
 
 ## Regla de pago
