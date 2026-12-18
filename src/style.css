@@ -116,14 +116,14 @@ label.en-linea { flex-direction: row; align-items: center; gap: .5rem; margin-bo
 .d-kpi em.sube::first-letter { color: #9ff3c9; }
 .d-kpi em.baja::first-letter { color: #ffd2a8; }
 
-.d-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; }
+.d-grid { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 1rem; align-items: start; }
+.d-grid > .d-card { grid-column: span 6; min-width: 0; position: relative; }
 .d-card {
   background: #fff; border: 1px solid var(--borde); border-radius: 16px; padding: 1rem 1rem .6rem;
   box-shadow: 0 1px 2px rgba(31,35,40,.04); transition: transform .25s, box-shadow .25s;
   animation: aparecer .7s both;
 }
 .d-card:hover { transform: translateY(-2px); box-shadow: 0 12px 28px -16px rgba(31,35,40,.35); }
-.d-card.ancho { grid-column: 1 / -1; }
 .d-card:nth-child(2) { animation-delay: .08s; } .d-card:nth-child(3) { animation-delay: .16s; }
 .d-card:nth-child(4) { animation-delay: .24s; } .d-card:nth-child(5) { animation-delay: .32s; }
 .d-card:nth-child(6) { animation-delay: .4s; } .d-card:nth-child(7) { animation-delay: .48s; }
@@ -136,7 +136,7 @@ label.en-linea { flex-direction: row; align-items: center; gap: .5rem; margin-bo
 .punto { display: inline-block; width: .65rem; height: .65rem; border-radius: 3px; margin-right: .45rem; vertical-align: middle; }
 
 @keyframes aparecer { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
-@media (max-width: 900px) { .d-grid { grid-template-columns: 1fr; } }
+@media (max-width: 900px) { .d-grid { grid-template-columns: 1fr; } .d-grid > .d-card { grid-column: 1 / -1 !important; } .d-herr label { display: none; } }
 @media (prefers-reduced-motion: reduce) {
   .d-kpi, .d-card { animation: none; } .d-card:hover { transform: none; }
 }
@@ -260,3 +260,22 @@ table.entregas td, table.entregas th { padding: .3rem .6rem; }
   tr.entregas-fila > td { padding-left: .6rem; }
   #ficha-filtros .espacio { display: none; }
 }
+
+/* ---------- Distribución editable del dashboard ---------- */
+.d-edicion { display: flex; flex-wrap: wrap; gap: .5rem 1rem; align-items: center; justify-content: flex-end; margin: -.3rem 0 .8rem; }
+.d-edicion .aviso { flex: 1 1 260px; margin: 0; }
+.d-edicion button[aria-pressed="true"] { background: var(--rojo); color: #fff; }
+.d-herr, .d-mover, .d-esquina { display: none; }
+.d-editando .d-grid > .d-card { outline: 2px dashed var(--hero-3); outline-offset: -2px; animation: none; }
+.d-editando .d-grid > .d-card:hover { transform: none; }
+.d-editando .d-herr { display: flex; flex-wrap: wrap; gap: .35rem; align-items: center; margin-bottom: .5rem; font-size: .8rem; color: var(--suave); }
+.d-herr label { flex-direction: row; align-items: center; gap: .35rem; font-size: .8rem; }
+.d-herr select { padding: .2rem .4rem; font-size: .8rem; }
+.d-herr button { padding: .25rem .6rem; font-size: .8rem; min-height: 32px; }
+.d-editando .d-mover { display: inline-grid; place-items: center; width: 32px; height: 32px; margin-right: .5rem; border-radius: 8px;
+  background: var(--rojo-claro); color: var(--rojo); cursor: grab; touch-action: none; user-select: none; vertical-align: middle; font-size: 18px; }
+.d-editando .d-esquina { display: block; position: absolute; right: 4px; bottom: 4px; width: 26px; height: 26px; cursor: nwse-resize; touch-action: none;
+  border-radius: 0 0 12px 0; background: linear-gradient(135deg, transparent 50%, var(--rojo) 50%, var(--rojo) 60%, transparent 60%, transparent 70%, var(--rojo) 70%, var(--rojo) 80%, transparent 80%); }
+.d-grid > .d-card.d-levantada { position: fixed; z-index: 50; pointer-events: none; transform: none; animation: none; opacity: .95; box-shadow: 0 24px 50px -18px rgba(31,35,40,.5); }
+.d-hueco { border: 2px dashed var(--rojo); border-radius: 16px; background: var(--rojo-claro); }
+.d-medida { position: absolute; right: 36px; bottom: 8px; background: var(--rojo); color: #fff; font-size: .75rem; padding: 2px 8px; border-radius: 999px; pointer-events: none; }

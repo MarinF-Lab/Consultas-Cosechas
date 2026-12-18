@@ -48,6 +48,11 @@ Las dos apps comparten el mismo código (`app.html` + `src/`); el cultivo se tom
 Indicadores con comparación contra el periodo anterior, cosecha por día y variedad, reparto por
 variedad, contratistas, top 15 trabajadores, ritmo por hora y calendario. Clic en la dona, en un
 contratista o en un día para filtrar. Lee solo los `stats` livianos de cada día.
+Orden por defecto: totes por día y reparto por variedad; variedades por cuartel a lo ancho; totes por
+contratista, top 15 y ritmo por hora. **Editar distribución** permite mover cada gráfico (⠿), cambiar su
+ancho y alto (esquina o botones) y **Restablecer**; se guarda en el navegador por fundo y cultivo
+(`src/distribucion.js`).
+
 La tarjeta **Variedades por cuartel** sigue los filtros generales (fechas, contratista, variedad): con un
 solo día (p. ej. **Último día**) muestra barras horizontales de mayor a menor con totes, kilos y % del día;
 con varios días, barras por cuartel y variedad. El detalle (totes y kilos por variedad) va en el tooltip. Usa `stats.cuar` de cada día en `cargas`; los días cargados

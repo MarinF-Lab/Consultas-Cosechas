@@ -9,6 +9,7 @@ import { UniversalTransition, LabelLayout } from 'echarts/features';
 import { leerStats } from './datos.js';
 import { SIN_ASIGNAR } from './calculo.js';
 import { CULTIVO } from './cultivo.js';
+import { iniciarDistribucion, altoManual } from './distribucion.js';
 
 echarts.use([
   BarChart, LineChart, PieChart, GridComponent, TooltipComponent, LegendComponent,
@@ -80,6 +81,9 @@ const graficos = {};
 function grafico(id) {
   if (!graficos[id]) {
     graficos[id] = echarts.init($(id), null, { renderer: 'canvas' });
+    // El tamaño de cada gráfico puede cambiar en el modo de edición de la distribución.
+    const obs = new ResizeObserver(() => graficos[id].resize());
+    obs.observe($(id));
   }
   return graficos[id];
 }
@@ -109,6 +113,7 @@ function todasVariedades() {
 // ---------- API pública ----------
 export async function iniciarDashboard(contexto) {
   ctx = contexto;
+  iniciarDistribucion({ alCambiarAlto: () => { if (dias.length) render(); } });
   if (!filtro.desde) {
     const todos = await leerStats();
     temporada = todos.map((d) => d.fecha);
@@ -544,7 +549,7 @@ function renderCuarteles() {
     })),
   }, { notMerge: true });
   // Barras horizontales: el alto crece con la cantidad de cuarteles.
-  const alto = horizontal ? Math.max(220, 60 + cuarteles.length * (unDia ? 38 : 30)) : 320;
+  const alto = altoManual('cuarteles') || (horizontal ? Math.max(220, 60 + cuarteles.length * (unDia ? 38 : 30)) : 320);
   if ($('#g-cuarteles').offsetHeight !== alto) { $('#g-cuarteles').style.height = `${alto}px`; g.resize(); }
 }
 
