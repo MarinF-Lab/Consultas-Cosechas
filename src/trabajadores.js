@@ -4,6 +4,8 @@ import { CULTIVOS, FUNDO, redondearCon } from './cultivo.js';
 import { calcularPagoDia, SIN_ASIGNAR } from './calculo.js';
 import { leerConfig, leerDias, leerDetalle } from './datos.js';
 import * as X from './excel.js';
+import { collection, onSnapshot } from 'firebase/firestore';
+import { db } from './firebase.js';
 
 const $ = (sel) => document.querySelector(sel);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -52,10 +54,17 @@ botonesValores();
 let registros = [];
 let trabajadores = [];  // agregados por persona
 let temporada = { desde: '', hasta: '' };
+// Grabaciones de pulsera hechas con la app Enrolamiento (colección `enrolamientos`).
+let ingresos = [];
+let ingresosListos = false;
+const cuerpoDe = (rut) => String(rut || '').split('-')[0].replace(/\D/g, '').replace(/^0+/, '');
+const normalizar = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim().toUpperCase();
+const horaDe = (i) => `${i.fecha} ${i.hora || ''}`;
 
 alCambiarSesion(async (usuario) => {
   if (!usuario) { location.replace('/'); return; }
   $('#vista-app').hidden = false;
+  escucharIngresos();
   await cargar();
 });
 
@@ -74,9 +83,8 @@ async function cargar() {
     registros = partes.flat().sort((a, b) => a.fecha.localeCompare(b.fecha));
     const fechas = registros.map((r) => r.fecha);
     temporada = { desde: fechas[0] || '', hasta: fechas[fechas.length - 1] || '' };
-    agrupar();
-    llenarContratistas();
-    renderLista();
+    cosechaLista = true;
+    refrescar();
     datosListos = true;
     if (rutPendiente) { const t = rutPendiente; rutPendiente = null; buscarPorPulsera(t); }
   } catch (err) {
@@ -86,6 +94,35 @@ async function cargar() {
 }
 
 const claveDe = (r) => r.rut || `nombre:${r.trabajador}`;
+let cosechaLista = false;
+
+function escucharIngresos() {
+  onSnapshot(collection(db, `${FUNDO.prefijo}enrolamientos`), (snap) => {
+    ingresos = snap.docs.map((d) => ({ id: d.id, ...d.data() }))
+      .filter((i) => i.fecha && i.rut)
+      .sort((a, b) => horaDe(b).localeCompare(horaDe(a)));
+    ingresosListos = true;
+    refrescar();
+  }, (err) => {
+    console.error(err);
+    ingresosListos = true;
+    $('#i-aviso').textContent = `Error al leer los registros de ingreso: ${err.message}`;
+  });
+}
+
+// Recalcula todo cuando llegan los datos de cosecha o cambian los ingresos.
+function refrescar() {
+  if (!cosechaLista) return;
+  agrupar();
+  llenarContratistas();
+  llenarEmpleadores();
+  renderLista();
+  if (ingresosListos) renderIngresos();
+  if (ficha && $('#ficha').open) {
+    ficha = trabajadores.find((t) => t.clave === ficha.clave) || ficha;
+    renderFicha();
+  }
+}
 
 function agrupar() {
   const mapa = new Map();
@@ -106,10 +143,31 @@ function agrupar() {
     else { t.kilos += r.kilos; t.bandejas += r.cantidad; }
     t.pago += r.pago;
   }
+  // Pulseras: se asocian por RUT (sin dígito verificador). Los RUT enrolados que aún no
+  // tienen cosecha se agregan a la lista para poder encontrarlos.
+  const porCuerpo = new Map();
+  for (const i of ingresos) {
+    const c = i.cuerpo || cuerpoDe(i.rut);
+    (porCuerpo.get(c) || porCuerpo.set(c, []).get(c)).push(i);
+  }
+  for (const t of mapa.values()) {
+    t.ingresos = porCuerpo.get(cuerpoDe(t.rut)) || [];
+    porCuerpo.delete(cuerpoDe(t.rut));
+  }
+  for (const [c, lista] of porCuerpo) {
+    const ultimo = lista[0];
+    mapa.set(`pulsera:${c}`, {
+      clave: `pulsera:${c}`, rut: ultimo.rut, nombre: ultimo.nombre || '', nombres: new Set([ultimo.nombre]),
+      contratistas: new Set(), cultivos: new Set(), fechas: new Set(), primero: '', ultimo: '',
+      totes: 0, kilos: 0, bandejas: 0, pago: 0, sinCosecha: true, ingresos: lista,
+    });
+  }
   trabajadores = [...mapa.values()].sort((a, b) => a.nombre.localeCompare(b.nombre));
 }
 
-const textoCultivo = (t) => (t.cultivos.size > 1 ? 'Ambos' : NOMBRE_CULTIVO[[...t.cultivos][0]]);
+const textoPulsera = (t) => (t.ingresos.length ? `${t.ingresos[0].empleador} · ${fmtFecha(t.ingresos[0].fecha)}` : '');
+
+const textoCultivo = (t) => (t.cultivos.size > 1 ? 'Ambos' : NOMBRE_CULTIVO[[...t.cultivos][0]] || 'Sin cosecha');
 
 function llenarContratistas() {
   const lista = [...new Set(registros.map((r) => r.contratista))].sort();
@@ -117,14 +175,18 @@ function llenarContratistas() {
 }
 
 // ---------- Lista ----------
-['#t-buscar', '#t-contratista', '#t-cultivo'].forEach((s) => $(s).addEventListener('input', renderLista));
+['#t-buscar', '#t-contratista', '#t-cultivo', '#t-pulsera'].forEach((s) => $(s).addEventListener('input', renderLista));
 $('#t-filtros').addEventListener('submit', (e) => e.preventDefault());
 
 function filtrados() {
   const buscar = $('#t-buscar').value.trim().toLowerCase();
   const contratista = $('#t-contratista').value;
   const cultivo = $('#t-cultivo').value;
+  const pulsera = $('#t-pulsera').value;
   return trabajadores.filter((t) => {
+    if (pulsera === 'con' && !t.ingresos.length) return false;
+    if (pulsera === 'sin' && t.ingresos.length) return false;
+    if (pulsera === 'sin-cosecha' && !t.sinCosecha) return false;
     if (buscar && !t.nombre.toLowerCase().includes(buscar) && !t.rut.toLowerCase().includes(buscar)) return false;
     if (contratista && !t.contratistas.has(contratista)) return false;
     if (cultivo === 'ambos' && t.cultivos.size < 2) return false;
@@ -148,6 +210,7 @@ function columnasLista() {
     { t: 'Kilos arándano', n: true, kg: true, v: (t) => r2(t.kilos) },
     { t: 'Bandejas', n: true, v: (t) => t.bandejas },
     ...(ocultarValores ? [] : [{ t: 'Pago total', n: true, $: true, v: (t) => t.pago }]),
+    { t: 'Pulsera', v: textoPulsera, ancho: 26 },
   ];
 }
 
@@ -162,6 +225,7 @@ function renderLista() {
     ['En arándanos', fmt0.format(cuenta((t) => t.cultivos.has('arandanos')))],
     ['En ambos', fmt0.format(cuenta((t) => t.cultivos.size > 1))],
     ['Con más de un contratista', fmt0.format(cuenta((t) => t.contratistas.size > 1))],
+    ['Con pulsera', fmt0.format(cuenta((t) => t.ingresos.length))],
   ].map(([t, v]) => `<div class="kpi"><span>${t}</span><b>${v}</b></div>`).join('');
   $('#t-aviso').textContent = registros.length
     ? `Temporada ${fmtFecha(temporada.desde)} a ${fmtFecha(temporada.hasta)} · mostrando ${fmt0.format(lista.length)} de ${fmt0.format(trabajadores.length)}.`
@@ -172,7 +236,8 @@ function renderLista() {
     const v = c.v(t);
     if (c.$) return fmt$(v);
     if (c.n) return v ? (c.kg ? fmt2.format(v) : fmt0.format(v)) : '';
-    if (c.t === 'Cultivo') return `<span class="etq ${v === 'Ambos' ? 'ambos' : v === 'Cerezas' ? 'cerezas' : 'arandanos'}">${esc(v)}</span>`;
+    if (c.t === 'Cultivo') return `<span class="etq ${v === 'Ambos' ? 'ambos' : v === 'Cerezas' ? 'cerezas' : v === 'Arándanos' ? 'arandanos' : 'nada'}">${esc(v)}</span>`;
+    if (c.t === 'Pulsera') return v ? `<span class="etq pulsera">${esc(v)}</span>` : '';
     return esc(v);
   };
   $('#t-tabla').innerHTML = `<thead><tr>${cols.map((c) => `<th class="${c.n ? 'num' : ''}">${c.t}</th>`).join('')}</tr></thead>
@@ -235,7 +300,8 @@ function abrirFicha(t) {
   ficha = t;
   abiertos.clear();
   $('#ficha-nombre').textContent = t.nombre;
-  $('#ficha-sub').textContent = [t.rut && `RUT ${t.rut}`, textoCultivo(t), [...t.contratistas].join(', ')].filter(Boolean).join(' · ');
+  $('#ficha-sub').textContent = [t.rut && `RUT ${t.rut}`, t.sinCosecha ? 'Con pulsera, sin registros de cosecha' : textoCultivo(t),
+    [...t.contratistas].join(', ')].filter(Boolean).join(' · ');
   $('#fi-desde').value = temporada.desde;
   $('#fi-hasta').value = temporada.hasta;
   $('#fi-contratista').innerHTML = '<option value="">Todos</option>' + [...t.contratistas].sort().map((c) => `<option>${esc(c)}</option>`).join('');
@@ -298,6 +364,7 @@ function renderFicha() {
     : 'Sin entregas con estos filtros.';
 
   renderTablaFicha(filas);
+  renderIngresosFicha();
   $('#ficha-exportar').disabled = !filas.length;
 }
 
@@ -485,7 +552,7 @@ function buscarPorPulsera(texto) {
     navigator.vibrate?.([200, 100, 200]);
     return;
   }
-  estadoNfc('ok', `Encontrado: ${esc(t.nombre)} · RUT ${esc(t.rut)}`);
+  estadoNfc('ok', `Encontrado: ${esc(t.nombre)} · RUT ${esc(t.rut)}${t.sinCosecha ? ' · con pulsera, aún sin registros de cosecha' : ''}`);
   navigator.vibrate?.(120);
   abrirFicha(t);
 }
@@ -533,3 +600,138 @@ if ('NDEFReader' in window) {
   $('#t-nfc').hidden = false;
   $('#t-nfc').addEventListener('click', iniciarNfc);
 }
+
+// ---------- Pestañas ----------
+document.querySelectorAll('.pestanas [data-vista]').forEach((b) => b.addEventListener('click', () => {
+  document.querySelectorAll('.pestanas [data-vista]').forEach((x) => x.classList.toggle('activa', x === b));
+  $('#v-lista').hidden = b.dataset.vista !== 'lista';
+  $('#v-ingresos').hidden = b.dataset.vista !== 'ingresos';
+}));
+
+// ---------- Ingresos en la ficha ----------
+function renderIngresosFicha() {
+  const lista = ficha?.ingresos || [];
+  const nombreCosecha = ficha && !ficha.sinCosecha ? ficha.nombre : '';
+  $('#ficha-ingresos').innerHTML = lista.length ? `<p class="ingresos-titulo">Pulsera · ${lista.length === 1 ? '1 grabación' : `${lista.length} grabaciones`}</p>
+    <table class="partes-tabla"><thead><tr><th>Fecha</th><th>Hora</th><th>Empleador</th><th>Nombre grabado</th><th>Pulsera</th><th>Antes tenía</th></tr></thead><tbody>${
+    lista.map((i) => `<tr><td>${fmtFecha(i.fecha)}</td><td>${esc(i.hora)}</td><td>${esc(i.empleador)}</td>
+      <td class="${nombreCosecha && normalizar(i.nombre) !== normalizar(nombreCosecha) ? 'distinto' : ''}">${esc(i.nombre)}</td>
+      <td>${esc(i.serie)}</td><td>${esc(i.anterior || '')}</td></tr>`).join('')}</tbody></table>`
+    : '<p class="ingresos-titulo sin-cosecha">Sin pulsera grabada con la app Enrolamiento.</p>';
+}
+
+// ---------- Registros de ingreso ----------
+const hoyISO = () => new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+let rangoIngresosElegido = false;
+
+function llenarEmpleadores() {
+  const sel = $('#i-empleador');
+  const actual = sel.value;
+  const lista = [...new Set(ingresos.map((i) => i.empleador).filter(Boolean))].sort();
+  sel.innerHTML = '<option value="">Todos</option>' + lista.map((e) => `<option>${esc(e)}</option>`).join('');
+  if (lista.includes(actual)) sel.value = actual;
+}
+
+function rangoIngresos(tipo) {
+  const hoy = hoyISO();
+  if (tipo === 'hoy') { $('#i-desde').value = hoy; $('#i-hasta').value = hoy; }
+  else if (tipo === '7') {
+    const d = new Date(`${hoy}T12:00:00`); d.setDate(d.getDate() - 6);
+    $('#i-desde').value = d.toISOString().slice(0, 10); $('#i-hasta').value = hoy;
+  } else {
+    const fechas = ingresos.map((i) => i.fecha).sort();
+    $('#i-desde').value = fechas[0] || ''; $('#i-hasta').value = fechas[fechas.length - 1] > hoy ? fechas[fechas.length - 1] : hoy;
+  }
+}
+document.querySelectorAll('[data-rango-ingresos]').forEach((b) => b.addEventListener('click', () => {
+  rangoIngresosElegido = true;
+  rangoIngresos(b.dataset.rangoIngresos);
+  renderIngresos();
+}));
+['#i-desde', '#i-hasta'].forEach((s) => $(s).addEventListener('change', () => { rangoIngresosElegido = true; renderIngresos(); }));
+['#i-empleador', '#i-buscar'].forEach((s) => $(s).addEventListener('input', renderIngresos));
+$('#i-filtros').addEventListener('submit', (e) => e.preventDefault());
+
+const trabajadorDe = (i) => trabajadores.find((t) => cuerpoDe(t.rut) === (i.cuerpo || cuerpoDe(i.rut)));
+
+function ingresosFiltrados() {
+  const desde = $('#i-desde').value || '0000';
+  const hasta = $('#i-hasta').value || '9999';
+  const empleador = $('#i-empleador').value;
+  const buscar = $('#i-buscar').value.trim().toLowerCase();
+  return ingresos.filter((i) => i.fecha >= desde && i.fecha <= hasta && (!empleador || i.empleador === empleador)
+    && (!buscar || String(i.nombre).toLowerCase().includes(buscar) || String(i.rut).toLowerCase().includes(buscar)));
+}
+
+let ingresosVisibles = [];
+function renderIngresos() {
+  if (!rangoIngresosElegido) rangoIngresos('todo');
+  const lista = ingresosFiltrados();
+  ingresosVisibles = lista.map((i) => ({ i, t: trabajadorDe(i) }));
+  const sinCosecha = ingresosVisibles.filter((x) => !x.t || x.t.sinCosecha).length;
+  const distintos = ingresosVisibles.filter((x) => x.t && !x.t.sinCosecha && normalizar(x.i.nombre) !== normalizar(x.t.nombre)).length;
+  $('#i-kpis').innerHTML = [
+    ['Grabaciones', fmt0.format(lista.length)],
+    ['Trabajadores', fmt0.format(new Set(lista.map((i) => i.cuerpo || cuerpoDe(i.rut))).size)],
+    ['Empleadores', fmt0.format(new Set(lista.map((i) => i.empleador)).size)],
+    ['Sin registros de cosecha', fmt0.format(sinCosecha)],
+    ['Nombre distinto al de cosechas', fmt0.format(distintos)],
+  ].map(([t, v]) => `<div class="kpi"><span>${t}</span><b>${v}</b></div>`).join('');
+  $('#i-aviso').textContent = ingresos.length
+    ? `Mostrando ${fmt0.format(lista.length)} de ${fmt0.format(ingresos.length)} grabaciones (${fmtFecha($('#i-desde').value)} a ${fmtFecha($('#i-hasta').value)}).`
+    : 'Aún no hay pulseras grabadas con la app Enrolamiento.';
+
+  // Resumen por día
+  const porDia = new Map();
+  for (const i of lista) {
+    const d = porDia.get(i.fecha) || porDia.set(i.fecha, { total: 0, emp: new Map() }).get(i.fecha);
+    d.total++;
+    d.emp.set(i.empleador, (d.emp.get(i.empleador) || 0) + 1);
+  }
+  $('#i-dias').innerHTML = porDia.size ? `<table class="partes-tabla"><thead><tr><th>Fecha</th><th class="num">Grabaciones</th><th>Por empleador</th></tr></thead><tbody>${
+    [...porDia].map(([f, d]) => `<tr><td>${fmtFecha(f)} ${diaSemana(f)}</td><td class="num">${fmt0.format(d.total)}</td>
+      <td class="envolver">${[...d.emp].sort((a, b) => b[1] - a[1]).map(([e, n]) => `${esc(e)} (${n})`).join(', ')}</td></tr>`).join('')}</tbody></table>` : '';
+
+  $('#i-tabla').innerHTML = `<thead><tr><th>Fecha</th><th>Hora</th><th>RUT</th><th>Nombre grabado</th><th>Empleador</th><th>En cosechas</th><th class="num">Días cosecha</th><th>Pulsera</th></tr></thead>
+    <tbody>${ingresosVisibles.map(({ i, t }, n) => {
+      const enCosecha = t && !t.sinCosecha;
+      const distinto = enCosecha && normalizar(i.nombre) !== normalizar(t.nombre);
+      return `<tr class="clicable" data-n="${n}" tabindex="0"><td>${fmtFecha(i.fecha)}</td><td>${esc(i.hora)}</td><td>${esc(i.rut)}</td>
+        <td class="${distinto ? 'distinto' : ''}">${esc(i.nombre)}</td><td>${esc(i.empleador)}</td>
+        <td class="${enCosecha ? (distinto ? 'distinto' : '') : 'sin-cosecha'}">${enCosecha ? `${distinto ? '⚠ ' : ''}${esc(t.nombre)}` : 'Sin registros'}</td>
+        <td class="num">${enCosecha ? fmt0.format(t.fechas.size) : ''}</td><td>${esc(i.serie)}</td></tr>`;
+    }).join('')}</tbody>`;
+  $('#i-exportar').disabled = !lista.length;
+}
+
+$('#i-tabla').addEventListener('click', (e) => {
+  const x = ingresosVisibles[e.target.closest('tbody tr[data-n]')?.dataset.n];
+  if (x?.t) abrirFicha(x.t);
+});
+$('#i-tabla').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' && e.target.matches('tr[data-n]')) e.target.click();
+});
+
+$('#i-exportar').addEventListener('click', async () => {
+  const cab = ['Fecha', 'Hora', 'RUT', 'Nombre grabado', 'Empleador', 'Nombre en cosechas', 'Días cosecha', 'Pulsera', 'Antes tenía', 'Usuario', 'Dispositivo'];
+  const datos = [
+    X.titulo(`Registros de ingreso (pulseras) — Fundo ${FUNDO.nombre}`, cab.length),
+    ...X.bloque([
+      ['Rango', `${fmtFecha($('#i-desde').value)} a ${fmtFecha($('#i-hasta').value)}`],
+      ['Empleador', $('#i-empleador').value || 'Todos'],
+      ['Grabaciones', ingresosVisibles.length],
+    ], [1, 3]),
+    X.filaVacia(),
+    X.encabezado(cab),
+    ...ingresosVisibles.map(({ i, t }, n) => X.fila([
+      { v: fmtFecha(i.fecha) }, { v: i.hora || '' }, { v: i.rut }, { v: i.nombre || '' }, { v: i.empleador || '' },
+      { v: t && !t.sinCosecha ? t.nombre : 'Sin registros' },
+      { v: t && !t.sinCosecha ? t.fechas.size : '', f: X.FORMATO.entero },
+      { v: i.serie || '' }, { v: i.anterior || '' }, { v: i.usuario || '' }, { v: i.dispositivo || '' },
+    ], { zebra: n % 2 === 1 })),
+  ];
+  await X.guardar([{
+    sheet: 'Ingresos', data: datos, stickyRowsCount: 6, showGridLines: false,
+    columns: X.anchos([12, 8, 13, 30, 28, 30, 12, 22, 16, 28, 22]),
+  }], `ingresos_pulseras_${FUNDO.id}.xlsx`);
+});

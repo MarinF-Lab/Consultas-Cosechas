@@ -16,6 +16,26 @@ td.envolver { white-space: normal; min-width: 180px; max-width: 320px; }
 .partes-tabla th { position: static; }
 .partes-tabla tr:last-child td { border-bottom: 0; }
 
+/* Pestañas */
+.pestanas { display: flex; gap: .4rem; padding: .8rem 1rem 0; max-width: 1400px; margin: 0 auto; }
+.pestanas button { background: #fff; color: var(--texto, #222); border: 1px solid var(--borde); }
+.pestanas button.activa { background: var(--rojo); color: #fff; border-color: var(--rojo); }
+
+/* Ingresos (pulseras) */
+.descarga-app { display: flex; flex-direction: column; gap: .2rem; text-decoration: none; color: inherit;
+  border-left: 4px solid var(--rojo); margin-bottom: .8rem; }
+.descarga-app b { color: var(--rojo); }
+.descarga-app span { color: var(--suave); font-size: .9rem; }
+#i-filtros .ancho { flex: 1 1 200px; }
+#i-filtros .espacio { flex: 1; }
+#i-tabla tbody tr.clicable { cursor: pointer; }
+#i-tabla tbody tr.clicable:hover td { background: var(--rojo-claro); }
+.distinto { color: #9b1b30; font-weight: 600; }
+.sin-cosecha { color: #8a5a00; }
+.etq.pulsera { background: #e7f2ec; color: #2e6b4f; }
+.etq.nada { background: #f1f2f4; color: #6b7280; }
+.ingresos-titulo { font-weight: 700; padding: .6rem .8rem 0; margin: 0; }
+
 /* Pulseras NFC */
 #t-nfc.activo { background: #fff; color: var(--rojo); border: 1px solid var(--rojo); }
 #t-nfc.activo::before { content: ''; display: inline-block; width: .55rem; height: .55rem; margin-right: .45rem;
@@ -27,6 +47,9 @@ td.envolver { white-space: normal; min-width: 180px; max-width: 320px; }
 .nfc-estado.error { background: #fdecee; border-color: #f0a8b2; color: #9b1b30; }
 
 @media (max-width: 700px) {
+  .pestanas { padding: .6rem .8rem 0; }
+  .pestanas button { flex: 1; }
+  #i-filtros .espacio { display: none; }
   #t-nfc { flex: 1 1 100%; }
   #t-filtros .espacio { display: none; }
 }

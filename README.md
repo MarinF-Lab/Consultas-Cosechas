@@ -12,6 +12,20 @@ Publicada en: **https://consultas-cosechas.web.app**
   RUT, nombre, contratistas, cultivo y ficha detallada por contratista y día, con entregas y Excel.
   Los valores en pesos van ocultos por defecto. En Chrome para Android aparece **Escanear pulsera**:
   lee el RUT escrito en la pulsera NFC y abre la ficha, o avisa si ese RUT no está registrado.
+  Muestra qué trabajadores tienen pulsera, y la pestaña **Registros de ingreso** lista cada grabación hecha
+  con la app Enrolamiento (fecha, hora, empleador, nombre grabado), con resumen por día y Excel.
+
+## App Enrolamiento (Android)
+Código en `enrolamiento/` (Kotlin). Graba el RUT (`12345678-5`) en las pulseras NFC: se fija el empleador,
+se escribe el RUT (el nombre se sugiere desde las cosechas y se puede corregir) y al acercar la pulsera se
+graba, se verifica y se guarda en la colección `enrolamientos` de Firestore. También lee pulseras.
+El APK se descarga desde `/enrolamiento.apk` (copia de `public/enrolamiento.apk`).
+
+```bash
+cd enrolamiento && ./gradlew assembleRelease   # requiere Android SDK (local.properties) y firma.properties
+```
+La firma (`enrolamiento.jks` + `firma.properties`) no se sube al repositorio: sin la misma firma, una
+versión nueva no se instala encima de la anterior (hay que desinstalar primero).
 - Las direcciones antiguas `/cerezas` y `/arandanos`, y los sitios `consultas-cerezas.web.app` y
   `consultas-arandanos.web.app`, llevan a Copihue.
 - Al cargar, se rechaza un archivo de otro fundo (según `F-…` en el nombre) o de otro cultivo

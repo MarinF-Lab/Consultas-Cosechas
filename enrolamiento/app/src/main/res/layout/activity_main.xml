@@ -1,0 +1,212 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:orientation="vertical">
+
+    <!-- Encabezado -->
+    <LinearLayout
+        android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:background="@color/verde" android:gravity="center_vertical"
+        android:orientation="horizontal" android:paddingStart="16dp" android:paddingTop="10dp"
+        android:paddingEnd="4dp" android:paddingBottom="10dp">
+
+        <LinearLayout
+            android:layout_width="0dp" android:layout_height="wrap_content"
+            android:layout_weight="1" android:orientation="vertical">
+            <TextView
+                android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:text="@string/app_name" android:textColor="#FFFFFF"
+                android:textSize="20sp" android:textStyle="bold" />
+            <TextView
+                android:id="@+id/subtitulo"
+                android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:text="Fundo Copihue" android:textColor="#D7EBDF" android:textSize="13sp" />
+        </LinearLayout>
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/salir"
+            style="@style/Widget.Material3.Button.TextButton"
+            android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:text="Salir" android:textColor="#FFFFFF" />
+    </LinearLayout>
+
+    <com.google.android.material.button.MaterialButtonToggleGroup
+        android:id="@+id/modo"
+        android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:layout_marginStart="16dp" android:layout_marginTop="12dp"
+        android:layout_marginEnd="16dp" android:layout_marginBottom="4dp"
+        app:checkedButton="@id/modoGrabar" app:selectionRequired="true"
+        app:singleSelection="true">
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/modoGrabar"
+            style="@style/Widget.Material3.Button.OutlinedButton"
+            android:layout_width="0dp" android:layout_height="52dp"
+            android:layout_weight="1" android:text="Grabar pulseras" />
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/modoLeer"
+            style="@style/Widget.Material3.Button.OutlinedButton"
+            android:layout_width="0dp" android:layout_height="52dp"
+            android:layout_weight="1" android:text="Leer pulsera" />
+    </com.google.android.material.button.MaterialButtonToggleGroup>
+
+    <ScrollView
+        android:id="@+id/desplazar"
+        android:layout_width="match_parent" android:layout_height="0dp"
+        android:layout_weight="1">
+
+        <LinearLayout
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:orientation="vertical" android:padding="16dp">
+
+            <!-- Aviso general (NFC apagado, sin conexión, etc.) -->
+            <TextView
+                android:id="@+id/aviso"
+                android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:layout_marginBottom="12dp" android:background="@color/ambar_claro"
+                android:padding="12dp" android:textColor="@color/ambar"
+                android:textSize="14sp" android:visibility="gone" />
+
+            <!-- ===== Grabar ===== -->
+            <LinearLayout
+                android:id="@+id/panelGrabar"
+                android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:orientation="vertical">
+
+                <com.google.android.material.card.MaterialCardView
+                    style="@style/Tarjeta"
+                    android:layout_width="match_parent" android:layout_height="wrap_content">
+                    <LinearLayout
+                        android:layout_width="match_parent" android:layout_height="wrap_content"
+                        android:orientation="vertical">
+                        <TextView style="@style/Etiqueta"
+                            android:layout_width="wrap_content" android:layout_height="wrap_content"
+                            android:text="EMPLEADOR" />
+                        <com.google.android.material.textfield.TextInputLayout
+                            style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
+                            android:layout_width="match_parent" android:layout_height="wrap_content"
+                            android:hint="Empleador o contratista">
+                            <com.google.android.material.textfield.MaterialAutoCompleteTextView
+                                android:id="@+id/empleador"
+                                android:layout_width="match_parent" android:layout_height="wrap_content"
+                                android:completionThreshold="1" android:imeOptions="actionNext"
+                                android:inputType="textCapCharacters|textNoSuggestions"
+                                android:padding="16dp" />
+                        </com.google.android.material.textfield.TextInputLayout>
+                        <TextView
+                            android:id="@+id/empleadorInfo"
+                            android:layout_width="match_parent" android:layout_height="wrap_content"
+                            android:layout_marginTop="6dp"
+                            android:text="Los RUT que grabes quedan asociados a este empleador hasta que lo cambies."
+                            android:textColor="@color/suave" android:textSize="13sp" />
+                    </LinearLayout>
+                </com.google.android.material.card.MaterialCardView>
+
+                <com.google.android.material.card.MaterialCardView
+                    style="@style/Tarjeta"
+                    android:layout_width="match_parent" android:layout_height="wrap_content">
+                    <LinearLayout
+                        android:layout_width="match_parent" android:layout_height="wrap_content"
+                        android:orientation="vertical">
+                        <TextView style="@style/Etiqueta"
+                            android:layout_width="wrap_content" android:layout_height="wrap_content"
+                            android:text="TRABAJADOR" />
+                        <com.google.android.material.textfield.TextInputLayout
+                            android:id="@+id/rutCaja"
+                            style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
+                            android:layout_width="match_parent" android:layout_height="wrap_content"
+                            android:hint="RUT (ej. 12345678-5)">
+                            <com.google.android.material.textfield.TextInputEditText
+                                android:id="@+id/rut"
+                                android:layout_width="match_parent" android:layout_height="wrap_content"
+                                android:imeOptions="actionNext"
+                                android:inputType="textCapCharacters|textNoSuggestions|textVisiblePassword"
+                                android:textSize="20sp" />
+                        </com.google.android.material.textfield.TextInputLayout>
+                        <TextView
+                            android:id="@+id/rutInfo"
+                            android:layout_width="match_parent" android:layout_height="wrap_content"
+                            android:layout_marginTop="6dp" android:textColor="@color/suave"
+                            android:textSize="14sp" android:visibility="gone" />
+                        <com.google.android.material.textfield.TextInputLayout
+                            style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
+                            android:layout_width="match_parent" android:layout_height="wrap_content"
+                            android:layout_marginTop="12dp" android:hint="Nombre">
+                            <com.google.android.material.textfield.TextInputEditText
+                                android:id="@+id/nombre"
+                                android:layout_width="match_parent" android:layout_height="wrap_content"
+                                android:imeOptions="actionDone"
+                                android:inputType="textCapCharacters|textPersonName" />
+                        </com.google.android.material.textfield.TextInputLayout>
+                        <TextView
+                            android:layout_width="match_parent" android:layout_height="wrap_content"
+                            android:layout_marginTop="6dp"
+                            android:text="Revisa el nombre: si el RUT no corresponde a la persona, corrígelo antes de grabar."
+                            android:textColor="@color/suave" android:textSize="13sp" />
+                    </LinearLayout>
+                </com.google.android.material.card.MaterialCardView>
+
+                <com.google.android.material.card.MaterialCardView
+                    android:id="@+id/estadoCaja"
+                    style="@style/Tarjeta"
+                    android:layout_width="match_parent" android:layout_height="wrap_content">
+                    <LinearLayout
+                        android:layout_width="match_parent" android:layout_height="wrap_content"
+                        android:orientation="vertical">
+                        <TextView
+                            android:id="@+id/estado"
+                            android:layout_width="match_parent" android:layout_height="wrap_content"
+                            android:textColor="@color/texto" android:textSize="19sp"
+                            android:textStyle="bold" />
+                        <TextView
+                            android:id="@+id/estadoDetalle"
+                            android:layout_width="match_parent" android:layout_height="wrap_content"
+                            android:layout_marginTop="4dp" android:textColor="@color/texto"
+                            android:textSize="14sp" />
+                    </LinearLayout>
+                </com.google.android.material.card.MaterialCardView>
+
+                <TextView
+                    android:id="@+id/contador"
+                    android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp" android:layout_marginBottom="6dp"
+                    android:text="Grabadas en esta sesión: 0"
+                    android:textColor="@color/suave" android:textSize="13sp" android:textStyle="bold" />
+
+                <LinearLayout
+                    android:id="@+id/recientes"
+                    android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:orientation="vertical" />
+            </LinearLayout>
+
+            <!-- ===== Leer ===== -->
+            <LinearLayout
+                android:id="@+id/panelLeer"
+                android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:orientation="vertical" android:visibility="gone">
+
+                <com.google.android.material.card.MaterialCardView
+                    android:id="@+id/lecturaCaja"
+                    style="@style/Tarjeta"
+                    android:layout_width="match_parent" android:layout_height="wrap_content">
+                    <LinearLayout
+                        android:layout_width="match_parent" android:layout_height="wrap_content"
+                        android:orientation="vertical">
+                        <TextView
+                            android:id="@+id/lecturaTitulo"
+                            android:layout_width="match_parent" android:layout_height="wrap_content"
+                            android:text="Acerca una pulsera"
+                            android:textColor="@color/texto" android:textSize="22sp"
+                            android:textStyle="bold" />
+                        <TextView
+                            android:id="@+id/lecturaDetalle"
+                            android:layout_width="match_parent" android:layout_height="wrap_content"
+                            android:layout_marginTop="6dp"
+                            android:text="Muestra el RUT grabado, el trabajador y su último enrolamiento."
+                            android:textColor="@color/texto" android:textSize="15sp" />
+                    </LinearLayout>
+                </com.google.android.material.card.MaterialCardView>
+            </LinearLayout>
+        </LinearLayout>
+    </ScrollView>
+</LinearLayout>
