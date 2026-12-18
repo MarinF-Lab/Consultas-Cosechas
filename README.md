@@ -19,7 +19,8 @@ Publicada en: **https://consultas-cosechas.web.app**
 Código en `enrolamiento/` (Kotlin). Graba el RUT (`12345678-5`) en las pulseras NFC: se fija el empleador,
 se escribe el RUT (el nombre se sugiere desde las cosechas y se puede corregir) y al acercar la pulsera se
 graba, se verifica y se guarda en la colección `enrolamientos` de Firestore. También lee pulseras.
-El APK se descarga desde `/enrolamiento.apk` (copia de `public/enrolamiento.apk`).
+El APK compilado está en `enrolamiento/apk/enrolamiento.apk` (el plan gratuito de Firebase Hosting no permite
+archivos APK); la página de Trabajadores lo enlaza desde GitHub.
 
 ```bash
 cd enrolamiento && ./gradlew assembleRelease   # requiere Android SDK (local.properties) y firma.properties
