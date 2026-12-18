@@ -15,7 +15,12 @@ Publicada en: **https://consultas-cosechas.web.app**
   Incluye a los mal ingresados en la planilla (sin nombre, sin RUT o sin contratista), con la columna
   **Revisar** y el filtro Estado. Desde la fecha en que se graba su pulsera, el contratista de un
   trabajador es el elegido en la app (se muestra también el de la planilla); los días anteriores
-  quedan con el de la planilla. Esto aplica solo en Trabajadores.
+  quedan con el de la planilla. Esto aplica en Trabajadores y en Pago (el Dashboard usa la planilla).
+  **Editar datos** (en la ficha) corrige RUT, nombre o contratista para todos los días o un rango; la
+  planilla no se toca: la corrección se guarda aparte, se muestra en la ficha y se puede **deshacer**.
+  Prioridad: planilla < pulsera < corrección manual. La ficha de Pago (Copihue) tiene el mismo botón,
+  que lleva a Trabajadores con el formulario abierto. Los indicadores de arriba sirven de filtro rápido
+  (clic para filtrar, otro clic para quitar), también en Registros de ingreso.
   Muestra qué trabajadores tienen pulsera, y la pestaña **Registros de ingreso** lista cada grabación hecha
   con la app Enrolamiento (fecha, hora, contratista, nombre grabado), con resumen por día y Excel.
 
@@ -67,6 +72,9 @@ Papelucho: las mismas colecciones con el prefijo `papelucho_` delante (`papeluch
 - `dias/{AAAA-MM-DD}`: resumen del día por contratista/trabajador/variedad.
 - `dias/{fecha}/lotes/{000}`: detalle completo en bloques de 500 filas.
 - `cargas/{AAAA-MM-DD}`: metadatos livianos y `stats` para el dashboard.
+- `enrolamientos`: grabaciones de pulseras de la app Enrolamiento.
+- `correcciones`: correcciones manuales {claveOrigen, cambios {rut, nombre, contratista}, desde, hasta,
+  nota, usuario, creado}; se aplican al leer los días (`src/ajustes.js`).
 
 Al cargar, los registros se **combinan por número de registro**: nuevos se agregan, repetidos se
 actualizan (nunca se duplica). Se pueden eliminar días seleccionados, un rango o todo; la

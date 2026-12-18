@@ -4,6 +4,7 @@ import { calcularPagoDia, esFestivo, SIN_ASIGNAR } from './calculo.js';
 import { leerDias, leerDetalle } from './datos.js';
 import { calcularRango } from './rangos.js';
 import * as X from './excel.js';
+import { ACTIVO as CON_AJUSTES, ajustarEntregas, claveDe } from './ajustes.js';
 
 const U = CULTIVO;
 const $ = (sel) => document.querySelector(sel);
@@ -56,6 +57,11 @@ export function iniciarFicha({ config }) {
     if (tr) alternarDia(tr.dataset.fecha);
   });
   $('#ficha-exportar').addEventListener('click', exportar);
+  // Editar los datos del trabajador en la sección Trabajadores (solo fundos que la tienen).
+  $('#ficha-editar').hidden = !CON_AJUSTES;
+  $('#ficha-editar').addEventListener('click', () => {
+    if (trab) location.href = `/${FUNDO.id}/trabajadores?editar=${encodeURIComponent(claveDe(trab))}`;
+  });
 }
 
 function botonValores() {
@@ -270,7 +276,8 @@ async function alternarDia(fecha) {
 
 async function cargarDetalle(fecha) {
   try {
-    detalles.set(fecha, await leerDetalle(fecha));
+    // Con la identidad ajustada (correcciones y pulsera), igual que el resumen.
+    detalles.set(fecha, ajustarEntregas(await leerDetalle(fecha), fecha));
   } catch (err) {
     console.error(err);
     detalles.set(fecha, { error: err.message });

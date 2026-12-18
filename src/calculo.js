@@ -170,6 +170,8 @@ function pagoDia(resumen, fecha, config) {
       ajustePiso: aplicaPiso ? piso - pagoTotes : 0,
       pagoTotal: aplicaPiso ? piso : pagoTotes,
       sinTarifa: [...sinTarifa],
+      // Ajustes (correcciones / pulsera) que vienen en el resumen, si los hay.
+      origenes: f.origenes, editado: Boolean(f.editado), porPulsera: Boolean(f.porPulsera),
     };
   });
 }

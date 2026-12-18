@@ -4,8 +4,12 @@ import { CULTIVOS, FUNDO, redondearCon } from './cultivo.js';
 import { calcularPagoDia, SIN_ASIGNAR } from './calculo.js';
 import { leerConfig, leerDias, leerDetalle } from './datos.js';
 import * as X from './excel.js';
-import { collection, onSnapshot } from 'firebase/firestore';
+import { addDoc, collection, deleteDoc, doc, serverTimestamp } from 'firebase/firestore';
 import { db } from './firebase.js';
+import {
+  alCambiarAjustes, ajustarEntregas, ajustarResumen, claveDe, correccionesActuales, cuerpoDe, ingresosActuales, leerRut,
+  COL_CORRECCIONES,
+} from './ajustes.js';
 
 const $ = (sel) => document.querySelector(sel);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -49,55 +53,57 @@ document.querySelectorAll('#t-valores, #ficha-valores').forEach((b) => b.addEven
 botonesValores();
 
 // ---------- Datos ----------
-// Un registro por trabajador, día, cultivo y contratista.
-// cantidad: totes (cerezas) o bandejas (arándanos); kilos: solo arándanos.
+// Un registro por trabajador, día, cultivo y contratista, con las correcciones y el contratista
+// de las pulseras ya aplicados (ver ajustes.js). cantidad: totes (cerezas) o bandejas (arándanos);
+// kilos: solo arándanos.
 let registros = [];
 let trabajadores = [];  // agregados por persona
 let temporada = { desde: '', hasta: '' };
-// Grabaciones de pulsera hechas con la app Enrolamiento (colección `enrolamientos`).
-let ingresos = [];
+let fuentes = [];       // por cultivo: { c, config, dias } con el resumen original de la planilla
+let ingresos = [];      // grabaciones de pulsera (app Enrolamiento), más recientes primero
 let ingresosListos = false;
-const cuerpoDe = (rut) => String(rut || '').split('-')[0].replace(/\D/g, '').replace(/^0+/, '');
+let usuarioActual = null;
 const normalizar = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim().toUpperCase();
-const horaDe = (i) => `${i.fecha} ${i.hora || ''}`;
 
 alCambiarSesion(async (usuario) => {
   if (!usuario) { location.replace('/'); return; }
+  usuarioActual = usuario;
   $('#vista-app').hidden = false;
-  escucharIngresos();
   await cargar();
 });
 
 async function cargar() {
   try {
-    const partes = await Promise.all(Object.values(CULTIVOS).map(async (c) => {
+    fuentes = await Promise.all(Object.values(CULTIVOS).map(async (c) => {
       const [config, dias] = await Promise.all([leerConfig(c), leerDias('0000-00-00', '9999-99-99', c)]);
-      return dias.flatMap((d) => calcularPagoDia(d.resumen || [], d.fecha, config, c)
-        .map((p) => ({
-          cultivo: c.id, fecha: d.fecha, contratista: p.contratista, contratistaPlanilla: p.contratista,
-          trabajador: p.trabajador, rut: p.rut || '',
-          cantidad: c.envase ? p.envases : p.totalTotes,
-          kilos: c.campoPago === 'pesoNeto' ? redondearCon(p.totalTotes, c) : null,
-          pago: p.pagoTotal, ajuste: p.ajustePiso, aplicaPiso: p.aplicaPiso, sinTarifa: p.sinTarifa,
-        })));
+      return { c, config, dias };
     }));
-    registros = partes.flat().sort((a, b) => a.fecha.localeCompare(b.fecha));
-    const fechas = registros.map((r) => r.fecha);
-    temporada = { desde: fechas[0] || '', hasta: fechas[fechas.length - 1] || '' };
+    alCambiarAjustes(refrescar);
     cosechaLista = true;
     refrescar();
     datosListos = true;
     if (rutPendiente) { const t = rutPendiente; rutPendiente = null; buscarPorPulsera(t); }
+    abrirDesdeEnlace();
   } catch (err) {
     console.error(err);
     $('#t-aviso').textContent = `Error al leer los datos: ${err.message}`;
   }
 }
 
-// Por RUT; sin RUT, por nombre; sin RUT ni nombre, por contratista.
-const claveDe = (r) => r.rut || (r.trabajador !== SIN_ASIGNAR ? `nombre:${r.trabajador}` : `sindatos:${r.contratistaPlanilla}`);
+function construirRegistros() {
+  registros = fuentes.flatMap(({ c, config, dias }) => dias.flatMap((d) =>
+    calcularPagoDia(ajustarResumen(d.resumenPlanilla || [], d.fecha), d.fecha, config, c).map((p) => ({
+      cultivo: c.id, fecha: d.fecha, contratista: p.contratista, trabajador: p.trabajador, rut: p.rut || '',
+      cantidad: c.envase ? p.envases : p.totalTotes,
+      kilos: c.campoPago === 'pesoNeto' ? redondearCon(p.totalTotes, c) : null,
+      pago: p.pagoTotal, ajuste: p.ajustePiso, aplicaPiso: p.aplicaPiso, sinTarifa: p.sinTarifa,
+      origenes: p.origenes || [], editado: p.editado, porPulsera: p.porPulsera,
+    })))).sort((a, b) => a.fecha.localeCompare(b.fecha));
+  const fechas = registros.map((r) => r.fecha);
+  temporada = { desde: fechas[0] || '', hasta: fechas[fechas.length - 1] || '' };
+}
 
-// Problemas de la planilla en un registro (lo corregido por la pulsera no cuenta).
+// Problemas que quedan después de las correcciones.
 function problemasDe(r) {
   const p = [];
   if (r.trabajador === SIN_ASIGNAR) p.push('Sin nombre');
@@ -106,50 +112,37 @@ function problemasDe(r) {
   return p;
 }
 
-// Contratista por pulsera: desde la fecha de grabación manda el contratista elegido en la app
-// (la grabación vigente en cada fecha). Los días anteriores quedan con el de la planilla.
-function aplicarPulseras() {
-  const porCuerpo = new Map();
-  for (const i of [...ingresos].sort((a, b) => horaDe(a).localeCompare(horaDe(b)))) {
-    if (!i.empleador) continue;
-    const c = i.cuerpo || cuerpoDe(i.rut);
-    (porCuerpo.get(c) || porCuerpo.set(c, []).get(c)).push(i);
+// Lo que decía la planilla, cuando es distinto de lo que se muestra.
+function textoPlanilla(r) {
+  const partes = new Set();
+  for (const o of r.origenes || []) {
+    if (o.contratista !== r.contratista) partes.add(o.contratista);
+    if (o.rut !== r.rut) partes.add(o.rut ? `RUT ${o.rut}` : 'sin RUT');
+    if (o.trabajador !== r.trabajador) partes.add(o.trabajador === SIN_ASIGNAR ? 'sin nombre' : o.trabajador);
   }
-  for (const r of registros) {
-    const lista = r.rut ? porCuerpo.get(cuerpoDe(r.rut)) : null;
-    let vigente = null;
-    for (const i of lista || []) if (i.fecha <= r.fecha) vigente = i;
-    r.porPulsera = Boolean(vigente);
-    r.contratista = vigente ? vigente.empleador : r.contratistaPlanilla;
-  }
+  return [...partes].join(', ');
 }
 let cosechaLista = false;
+let claveSiguiente = null;  // ficha a mostrar después de guardar una corrección
 
-function escucharIngresos() {
-  onSnapshot(collection(db, `${FUNDO.prefijo}enrolamientos`), (snap) => {
-    ingresos = snap.docs.map((d) => ({ id: d.id, ...d.data() }))
-      .filter((i) => i.fecha && i.rut)
-      .sort((a, b) => horaDe(b).localeCompare(horaDe(a)));
-    ingresosListos = true;
-    refrescar();
-  }, (err) => {
-    console.error(err);
-    ingresosListos = true;
-    $('#i-aviso').textContent = `Error al leer los registros de ingreso: ${err.message}`;
-  });
-}
-
-// Recalcula todo cuando llegan los datos de cosecha o cambian los ingresos.
+// Recalcula todo cuando llegan los datos de cosecha o cambian correcciones o pulseras.
 function refrescar() {
   if (!cosechaLista) return;
-  aplicarPulseras();
+  ingresos = ingresosActuales();
+  ingresosListos = true;
+  construirRegistros();
   agrupar();
   llenarContratistas();
   llenarEmpleadores();
   renderLista();
-  if (ingresosListos) renderIngresos();
+  renderIngresos();
   if (ficha && $('#ficha').open) {
-    ficha = trabajadores.find((t) => t.clave === ficha.clave) || ficha;
+    const clave = claveSiguiente || ficha.clave;
+    claveSiguiente = null;
+    ficha = trabajadores.find((t) => t.clave === clave) || trabajadores.find((t) => t.clave === ficha.clave) || ficha;
+    const sel = $('#fi-contratista').value;
+    $('#fi-contratista').innerHTML = '<option value="">Todos</option>' + [...ficha.contratistas].sort().map((c) => `<option>${esc(c)}</option>`).join('');
+    $('#fi-contratista').value = ficha.contratistas.has(sel) ? sel : '';
     renderFicha();
   }
 }
@@ -161,12 +154,15 @@ function agrupar() {
     let t = mapa.get(k);
     if (!t) {
       t = { clave: k, rut: r.rut, nombre: '', nombres: new Set(), contratistas: new Set(), cultivos: new Set(),
-        fechas: new Set(), primero: r.fecha, ultimo: r.fecha, totes: 0, kilos: 0, bandejas: 0, pago: 0, problemas: new Set() };
+        fechas: new Set(), primero: r.fecha, ultimo: r.fecha, totes: 0, kilos: 0, bandejas: 0, pago: 0, problemas: new Set(),
+        editado: false, origenes: new Set() };
       mapa.set(k, t);
     }
     t.nombres.add(r.trabajador);
     if (!t.nombre && r.trabajador !== SIN_ASIGNAR) t.nombre = r.trabajador;
     problemasDe(r).forEach((x) => t.problemas.add(x));
+    if (r.editado) t.editado = true;
+    for (const o of r.origenes) t.origenes.add(claveDe(o));
     t.contratistas.add(r.contratista);
     t.cultivos.add(r.cultivo);
     t.fechas.add(r.fecha);
@@ -195,7 +191,7 @@ function agrupar() {
     mapa.set(`pulsera:${c}`, {
       clave: `pulsera:${c}`, rut: ultimo.rut, nombre: ultimo.nombre || '', nombres: new Set([ultimo.nombre]),
       contratistas: new Set(), cultivos: new Set(), fechas: new Set(), primero: '', ultimo: '',
-      totes: 0, kilos: 0, bandejas: 0, pago: 0, sinCosecha: true, ingresos: lista, problemas: new Set(),
+      totes: 0, kilos: 0, bandejas: 0, pago: 0, sinCosecha: true, ingresos: lista, problemas: new Set(), editado: false, origenes: new Set(),
     });
   }
   trabajadores = [...mapa.values()].sort((a, b) => a.nombre.localeCompare(b.nombre));
@@ -223,6 +219,8 @@ function filtrados() {
   return trabajadores.filter((t) => {
     if (estado === 'mal' && !t.problemas.size) return false;
     if (estado === 'bien' && t.problemas.size) return false;
+    if (estado === 'editados' && !t.editado) return false;
+    if (estado === 'multi' && t.contratistas.size < 2) return false;
     if (['Sin nombre', 'Sin RUT', 'Sin contratista'].includes(estado) && !t.problemas.has(estado)) return false;
     if (pulsera === 'con' && !t.ingresos.length) return false;
     if (pulsera === 'sin' && t.ingresos.length) return false;
@@ -236,6 +234,29 @@ function filtrados() {
     return true;
   });
 }
+
+// Indicadores que filtran la lista: cada uno fija un valor en uno de los filtros de arriba.
+const KPIS_LISTA = [
+  { id: 'todos', t: 'Trabajadores' },
+  { id: 'cerezas', t: 'En cerezas', sel: '#t-cultivo', v: 'cerezas', f: (t) => t.cultivos.has('cerezas') },
+  { id: 'arandanos', t: 'En arándanos', sel: '#t-cultivo', v: 'arandanos', f: (t) => t.cultivos.has('arandanos') },
+  { id: 'ambos', t: 'En ambos', sel: '#t-cultivo', v: 'ambos', f: (t) => t.cultivos.size > 1 },
+  { id: 'multi', t: 'Con más de un contratista', sel: '#t-estado', v: 'multi', f: (t) => t.contratistas.size > 1 },
+  { id: 'pulsera', t: 'Con pulsera', sel: '#t-pulsera', v: 'con', f: (t) => t.ingresos.length },
+  { id: 'mal', t: 'Mal ingresados', sel: '#t-estado', v: 'mal', f: (t) => t.problemas.size },
+  { id: 'editados', t: 'Editados', sel: '#t-estado', v: 'editados', f: (t) => t.editado },
+];
+const FILTROS_LISTA = ['#t-buscar', '#t-contratista', '#t-cultivo', '#t-pulsera', '#t-estado'];
+const kpiActivo = (k) => (k.sel ? $(k.sel).value === k.v : FILTROS_LISTA.every((s) => !$(s).value));
+$('#t-kpis').addEventListener('click', (e) => {
+  const k = KPIS_LISTA.find((x) => x.id === e.target.closest('[data-kpi]')?.dataset.kpi);
+  if (!k) return;
+  // Un indicador a la vez: reemplaza al anterior (se mantienen la búsqueda y el contratista).
+  const activo = kpiActivo(k);
+  (k.sel ? ['#t-cultivo', '#t-pulsera', '#t-estado'] : FILTROS_LISTA).forEach((s) => { $(s).value = ''; });
+  if (k.sel && !activo) $(k.sel).value = k.v;
+  renderLista();
+});
 
 function columnasLista() {
   return [
@@ -260,15 +281,8 @@ function renderLista() {
   const lista = filtrados();
   visibles = lista;
   const cuenta = (fn) => trabajadores.filter(fn).length;
-  $('#t-kpis').innerHTML = [
-    ['Trabajadores', fmt0.format(trabajadores.length)],
-    ['En cerezas', fmt0.format(cuenta((t) => t.cultivos.has('cerezas')))],
-    ['En arándanos', fmt0.format(cuenta((t) => t.cultivos.has('arandanos')))],
-    ['En ambos', fmt0.format(cuenta((t) => t.cultivos.size > 1))],
-    ['Con más de un contratista', fmt0.format(cuenta((t) => t.contratistas.size > 1))],
-    ['Con pulsera', fmt0.format(cuenta((t) => t.ingresos.length))],
-    ['Mal ingresados', fmt0.format(cuenta((t) => t.problemas.size))],
-  ].map(([t, v]) => `<div class="kpi"><span>${t}</span><b>${v}</b></div>`).join('');
+  $('#t-kpis').innerHTML = KPIS_LISTA.map((k) => `<button type="button" class="kpi filtro${kpiActivo(k) ? ' activo' : ''}" data-kpi="${k.id}"
+    aria-pressed="${kpiActivo(k)}" title="${k.sel ? 'Filtrar la lista' : 'Quitar los filtros'}"><span>${k.t}</span><b>${fmt0.format(k.f ? cuenta(k.f) : trabajadores.length)}</b></button>`).join('');
   $('#t-aviso').textContent = registros.length
     ? `Temporada ${fmtFecha(temporada.desde)} a ${fmtFecha(temporada.hasta)} · mostrando ${fmt0.format(lista.length)} de ${fmt0.format(trabajadores.length)}.`
     : 'Aún no hay días cargados en este fundo.';
@@ -280,7 +294,7 @@ function renderLista() {
     if (c.n) return v ? (c.kg ? fmt2.format(v) : fmt0.format(v)) : '';
     if (c.t === 'Cultivo') return `<span class="etq ${v === 'Ambos' ? 'ambos' : v === 'Cerezas' ? 'cerezas' : v === 'Arándanos' ? 'arandanos' : 'nada'}">${esc(v)}</span>`;
     if (c.t === 'Pulsera') return v ? `<span class="etq pulsera">${esc(v)}</span>` : '';
-    if (c.t === 'Revisar') return [...t.problemas].map((x) => `<span class="etq revisar">${esc(x)}</span>`).join(' ');
+    if (c.t === 'Revisar') return [...t.problemas].map((x) => `<span class="etq revisar">${esc(x)}</span>`).concat(t.editado ? ['<span class="etq editado">Editado</span>'] : []).join(' ');
     return esc(v);
   };
   $('#t-tabla').innerHTML = `<thead><tr>${cols.map((c) => `<th class="${c.n ? 'num' : ''}">${c.t}</th>`).join('')}</tr></thead>
@@ -342,9 +356,6 @@ $('#ficha-exportar').addEventListener('click', exportarFicha);
 function abrirFicha(t) {
   ficha = t;
   abiertos.clear();
-  $('#ficha-nombre').textContent = t.nombre;
-  $('#ficha-sub').textContent = [t.rut && `RUT ${t.rut}`, t.sinCosecha ? 'Con pulsera, sin registros de cosecha' : textoCultivo(t),
-    [...t.contratistas].join(', ')].filter(Boolean).join(' · ');
   $('#fi-desde').value = temporada.desde;
   $('#fi-hasta').value = temporada.hasta;
   $('#fi-contratista').innerHTML = '<option value="">Todos</option>' + [...t.contratistas].sort().map((c) => `<option>${esc(c)}</option>`).join('');
@@ -368,6 +379,10 @@ const unidadDe = (cultivo) => (cultivo === 'cerezas' ? 'totes' : 'bandejas');
 
 function renderFicha() {
   if (!ficha) return;
+  const t = ficha;
+  $('#ficha-nombre').textContent = t.nombre;
+  $('#ficha-sub').textContent = [t.rut && `RUT ${t.rut}`, t.sinCosecha ? 'Con pulsera, sin registros de cosecha' : textoCultivo(t),
+    [...t.contratistas].join(', ')].filter(Boolean).join(' · ');
   const filas = filasFicha();
   const suma = (lista, fn) => lista.reduce((s, r) => s + fn(r), 0);
   const cer = filas.filter((r) => r.cultivo === 'cerezas');
@@ -408,7 +423,9 @@ function renderFicha() {
 
   renderTablaFicha(filas);
   renderIngresosFicha();
+  renderCorrecciones();
   $('#ficha-exportar').disabled = !filas.length;
+  $('#ficha-editar').disabled = Boolean(ficha.sinCosecha);
 }
 
 function renderTablaFicha(filas) {
@@ -420,9 +437,10 @@ function renderTablaFicha(filas) {
       <td class="flecha">${abierto ? '▾' : '▸'}</td>
       <td>${fmtFecha(r.fecha)} ${diaSemana(r.fecha)}</td>
       <td><span class="etq ${r.cultivo}">${NOMBRE_CULTIVO[r.cultivo]}</span></td>
-      <td>${esc(r.contratista)}${r.porPulsera ? ` <span class="etq pulsera" title="Contratista elegido al grabar la pulsera">por pulsera</span>${
-        r.contratistaPlanilla !== r.contratista ? `<br><small class="aviso">Planilla: ${esc(r.contratistaPlanilla)}</small>` : ''}` : ''}${
-        problemasDe(r).map((x) => ` <span class="etq revisar">${esc(x)}</span>`).join('')}</td>
+      <td>${esc(r.contratista)}${r.porPulsera ? ' <span class="etq pulsera" title="Contratista elegido al grabar la pulsera">por pulsera</span>' : ''}${
+        r.editado ? ' <span class="etq editado" title="Corregido en Trabajadores">editado</span>' : ''}${
+        problemasDe(r).map((x) => ` <span class="etq revisar">${esc(x)}</span>`).join('')}${
+        textoPlanilla(r) ? `<br><small class="aviso">Planilla: ${esc(textoPlanilla(r))}</small>` : ''}</td>
       <td class="num">${fmt0.format(r.cantidad)} ${unidadDe(r.cultivo)}</td>
       <td class="num">${r.kilos != null ? fmt2.format(r.kilos) : ''}</td>
       ${ocultarValores ? '' : `<td class="num"><b>${fmt$(r.pago)}</b></td><td>${r.aplicaPiso ? 'Sí' : 'No'}</td>`}
@@ -445,7 +463,7 @@ const COLS_ENTREGA = [
 const entregasDe = (r) => {
   const lista = detalles.get(`${r.fecha}|${r.cultivo}`);
   if (!Array.isArray(lista)) return lista;
-  return lista.filter((e) => (e.empleador || SIN_ASIGNAR) === r.contratistaPlanilla
+  return lista.filter((e) => (e.empleador || SIN_ASIGNAR) === r.contratista
     && (r.rut ? e.rut === r.rut : (e.cosechero || SIN_ASIGNAR) === r.trabajador));
 };
 
@@ -469,7 +487,7 @@ async function cargarDetalle(fecha, cultivo) {
   const k = `${fecha}|${cultivo}`;
   if (Array.isArray(detalles.get(k))) return;
   try {
-    detalles.set(k, await leerDetalle(fecha, CULTIVOS[cultivo]));
+    detalles.set(k, ajustarEntregas(await leerDetalle(fecha, CULTIVOS[cultivo]), fecha));
   } catch (err) {
     console.error(err);
     detalles.set(k, { error: err.message });
@@ -561,7 +579,7 @@ const cuerpoRut = (rut) => String(rut).split('-')[0].replace(/\D/g, '');
 const formatoRut = (cuerpo, dv) => `${fmt0.format(Number(cuerpo))}${dv ? `-${dv.toUpperCase()}` : ''}`;
 
 // Saca el RUT de un texto: "12.345.678-9", "12345678-9", "RUT: 12345678K" o "123456789".
-function leerRut(texto) {
+function rutDePulsera(texto) {
   const t = String(texto || '');
   let m = t.match(/(\d{1,2}\.?\d{3}\.?\d{3})\s*-\s*([\dkK])\b/);
   if (m) return { cuerpos: [m[1].replace(/\D/g, '')], texto: formatoRut(m[1].replace(/\D/g, ''), m[2]) };
@@ -582,7 +600,7 @@ function estadoNfc(tipo, html) {
 }
 
 function buscarPorPulsera(texto) {
-  const rut = leerRut(texto);
+  const rut = rutDePulsera(texto);
   if (!rut) {
     if (dlg.open) dlg.close();
     estadoNfc('error', `La pulsera no tiene un RUT legible (contenido: “${esc(texto || 'vacío')}”).`);
@@ -627,7 +645,7 @@ async function iniciarNfc() {
     estadoNfc('info', 'Acerca la pulsera a la parte trasera del celular.');
     lector.addEventListener('reading', ({ message }) => {
       const textos = message.records.map(textoDeRegistro).filter(Boolean);
-      buscarPorPulsera(textos.find((x) => leerRut(x)) || textos.join(' '));
+      buscarPorPulsera(textos.find((x) => rutDePulsera(x)) || textos.join(' '));
     }, { signal: control.signal });
     lector.addEventListener('readingerror', () => {
       estadoNfc('error', 'No se pudo leer la pulsera. Vuelve a acercarla.');
@@ -709,26 +727,40 @@ function ingresosFiltrados() {
 }
 
 let ingresosVisibles = [];
+let filtroIngresos = '';  // '', 'sin-cosecha' o 'distinto' (desde los indicadores)
+const esSinCosecha = (x) => !x.t || x.t.sinCosecha;
+const esDistinto = (x) => x.t && !x.t.sinCosecha && normalizar(x.i.nombre) !== normalizar(x.t.nombre);
+$('#i-kpis').addEventListener('click', (e) => {
+  const k = e.target.closest('[data-kpi]')?.dataset.kpi;
+  if (k === undefined) return;
+  filtroIngresos = k && filtroIngresos !== k ? k : '';
+  renderIngresos();
+});
 function renderIngresos() {
+  if (!ingresosListos) return;
   if (!rangoIngresosElegido) rangoIngresos('todo');
   const lista = ingresosFiltrados();
-  ingresosVisibles = lista.map((i) => ({ i, t: trabajadorDe(i) }));
-  const sinCosecha = ingresosVisibles.filter((x) => !x.t || x.t.sinCosecha).length;
-  const distintos = ingresosVisibles.filter((x) => x.t && !x.t.sinCosecha && normalizar(x.i.nombre) !== normalizar(x.t.nombre)).length;
+  const todos = lista.map((i) => ({ i, t: trabajadorDe(i) }));
+  const sinCosecha = todos.filter(esSinCosecha).length;
+  const distintos = todos.filter(esDistinto).length;
+  ingresosVisibles = filtroIngresos === 'sin-cosecha' ? todos.filter(esSinCosecha)
+    : filtroIngresos === 'distinto' ? todos.filter(esDistinto) : todos;
+  const kpi = (id, t, v) => (id === null ? `<div class="kpi"><span>${t}</span><b>${v}</b></div>`
+    : `<button type="button" class="kpi filtro${(id || '') === filtroIngresos ? ' activo' : ''}" data-kpi="${id}"><span>${t}</span><b>${v}</b></button>`);
   $('#i-kpis').innerHTML = [
-    ['Grabaciones', fmt0.format(lista.length)],
-    ['Trabajadores', fmt0.format(new Set(lista.map((i) => i.cuerpo || cuerpoDe(i.rut))).size)],
-    ['Contratistas', fmt0.format(new Set(lista.map((i) => i.empleador)).size)],
-    ['Sin registros de cosecha', fmt0.format(sinCosecha)],
-    ['Nombre distinto al de cosechas', fmt0.format(distintos)],
-  ].map(([t, v]) => `<div class="kpi"><span>${t}</span><b>${v}</b></div>`).join('');
+    kpi('', 'Grabaciones', fmt0.format(lista.length)),
+    kpi(null, 'Trabajadores', fmt0.format(new Set(lista.map((i) => i.cuerpo || cuerpoDe(i.rut))).size)),
+    kpi(null, 'Contratistas', fmt0.format(new Set(lista.map((i) => i.empleador)).size)),
+    kpi('sin-cosecha', 'Sin registros de cosecha', fmt0.format(sinCosecha)),
+    kpi('distinto', 'Nombre distinto al de cosechas', fmt0.format(distintos)),
+  ].join('');
   $('#i-aviso').textContent = ingresos.length
-    ? `Mostrando ${fmt0.format(lista.length)} de ${fmt0.format(ingresos.length)} grabaciones (${fmtFecha($('#i-desde').value)} a ${fmtFecha($('#i-hasta').value)}).`
+    ? `Mostrando ${fmt0.format(ingresosVisibles.length)} de ${fmt0.format(ingresos.length)} grabaciones (${fmtFecha($('#i-desde').value)} a ${fmtFecha($('#i-hasta').value)}).`
     : 'Aún no hay pulseras grabadas con la app Enrolamiento.';
 
   // Resumen por día
   const porDia = new Map();
-  for (const i of lista) {
+  for (const { i } of ingresosVisibles) {
     const d = porDia.get(i.fecha) || porDia.set(i.fecha, { total: 0, emp: new Map() }).get(i.fecha);
     d.total++;
     d.emp.set(i.empleador, (d.emp.get(i.empleador) || 0) + 1);
@@ -746,7 +778,7 @@ function renderIngresos() {
         <td class="${enCosecha ? (distinto ? 'distinto' : '') : 'sin-cosecha'}">${enCosecha ? `${distinto ? '⚠ ' : ''}${esc(t.nombre)}` : 'Sin registros'}</td>
         <td class="num">${enCosecha ? fmt0.format(t.fechas.size) : ''}</td><td>${esc(i.serie)}</td></tr>`;
     }).join('')}</tbody>`;
-  $('#i-exportar').disabled = !lista.length;
+  $('#i-exportar').disabled = !ingresosVisibles.length;
 }
 
 $('#i-tabla').addEventListener('click', (e) => {
@@ -780,3 +812,137 @@ $('#i-exportar').addEventListener('click', async () => {
     columns: X.anchos([12, 8, 13, 30, 28, 30, 12, 22, 16, 28, 22]),
   }], `ingresos_pulseras_${FUNDO.id}.xlsx`);
 });
+
+// ---------- Correcciones manuales ----------
+// Se guardan en Firestore (colección correcciones) y se aplican sobre la planilla, sin modificarla.
+const edDlg = $('#editar');
+const mayus = (s) => String(s || '').replace(/\s+/g, ' ').trim().toUpperCase();
+
+function abrirEditar() {
+  if (!ficha || ficha.sinCosecha) return;
+  const t = ficha;
+  $('#ed-sub').textContent = `${t.nombre}${t.rut ? ` · RUT ${t.rut}` : ''} · ${[...t.contratistas].join(', ')}`;
+  $('#ed-rut').value = t.rut || '';
+  $('#ed-nombre').value = t.nombre.startsWith('(') ? '' : t.nombre;
+  $('#ed-contratista').value = t.contratistas.size === 1 && !t.contratistas.has(SIN_ASIGNAR) ? [...t.contratistas][0] : '';
+  $('#ed-contratista').placeholder = t.contratistas.size > 1 ? 'Varios: escribe uno para unificarlos' : '';
+  $('#ed-contratistas').innerHTML = [...new Set([...registros.map((r) => r.contratista), ...ingresos.map((i) => i.empleador)])]
+    .filter((c) => c && c !== SIN_ASIGNAR).sort().map((c) => `<option value="${esc(c)}">`).join('');
+  edDlg.querySelector('[value="todo"]').checked = true;
+  $('#ed-rango').hidden = true;
+  $('#ed-desde').value = t.primero || temporada.desde;
+  $('#ed-hasta').value = t.ultimo || temporada.hasta;
+  $('#ed-nota').value = '';
+  $('#ed-error').textContent = '';
+  edDlg.showModal();
+  $('#ed-rut').focus();
+}
+
+$('#ficha-editar').addEventListener('click', abrirEditar);
+$('#ed-cancelar').addEventListener('click', () => edDlg.close());
+edDlg.querySelectorAll('[name="ed-alcance"]').forEach((r) => r.addEventListener('change', () => {
+  $('#ed-rango').hidden = !edDlg.querySelector('[value="rango"]').checked;
+}));
+
+$('#ed-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const t = ficha;
+  const error = (m) => { $('#ed-error').textContent = m; };
+  const cambios = {};
+  const textoRut = $('#ed-rut').value.trim();
+  if (textoRut && textoRut !== t.rut) {
+    const r = leerRut(textoRut);
+    if (!r) return error('RUT incompleto. Escríbelo con dígito verificador, por ejemplo 12345678-5.');
+    if (!r.valido) return error(`RUT no válido: el dígito verificador de ${r.cuerpo} es ${r.esperado}.`);
+    // Si el RUT ya existe se usa tal como está escrito, para que los registros se junten.
+    const existente = trabajadores.find((x) => x.rut && cuerpoDe(x.rut) === r.cuerpo);
+    const rut = existente?.rut || r.texto;
+    if (rut !== t.rut) cambios.rut = rut;
+  } else if (!textoRut && t.rut) return error('No se puede quitar el RUT; escribe el correcto.');
+  const nombre = mayus($('#ed-nombre').value);
+  if (nombre && nombre !== t.nombre) cambios.nombre = nombre;
+  const contratista = mayus($('#ed-contratista').value);
+  if (contratista && !(t.contratistas.size === 1 && t.contratistas.has(contratista))) cambios.contratista = contratista;
+  if (!Object.keys(cambios).length) return error('No hay cambios que guardar.');
+
+  let desde = '';
+  let hasta = '';
+  if (edDlg.querySelector('[value="rango"]').checked) {
+    desde = $('#ed-desde').value;
+    hasta = $('#ed-hasta').value;
+    if (!desde || !hasta || desde > hasta) return error('Revisa el rango de fechas.');
+  }
+  const existente = cambios.rut && trabajadores.find((x) => x.rut === cambios.rut && x.clave !== t.clave);
+  if (existente && !confirm(`El RUT ${cambios.rut} ya es de ${existente.nombre}. Los registros se juntarán con los suyos. ¿Continuar?`)) return;
+
+  $('#ed-guardar').disabled = true;
+  try {
+    await addDoc(collection(db, COL_CORRECCIONES), {
+      claveOrigen: t.clave,
+      origen: { rut: t.rut || '', nombre: t.nombre, contratistas: [...t.contratistas] },
+      cambios, desde, hasta,
+      nota: $('#ed-nota').value.trim(),
+      usuario: usuarioActual?.email || '',
+      creado: new Date().toISOString(),
+      ts: serverTimestamp(),
+    });
+    // La ficha sigue al trabajador con su nueva identidad.
+    const r = { rut: cambios.rut || t.rut, trabajador: cambios.nombre || (t.nombre.startsWith('(') ? SIN_ASIGNAR : t.nombre),
+      contratista: cambios.contratista || [...t.contratistas][0] };
+    if (!desde) claveSiguiente = claveDe(r);
+    edDlg.close();
+  } catch (err) {
+    console.error(err);
+    error(`No se pudo guardar: ${err.message}`);
+  } finally {
+    $('#ed-guardar').disabled = false;
+  }
+});
+
+const textoCambios = (k) => [
+  k.rut && `RUT → ${k.rut}`, k.nombre && `Nombre → ${k.nombre}`, k.contratista && `Contratista → ${k.contratista}`,
+].filter(Boolean).join(' · ');
+
+function correccionesDe(t) {
+  const claves = new Set([t.clave, ...t.origenes]);
+  return correccionesActuales().filter((c) => claves.has(c.claveOrigen) || (t.rut && c.cambios?.rut === t.rut));
+}
+
+function renderCorrecciones() {
+  const lista = ficha.sinCosecha ? [] : correccionesDe(ficha);
+  $('#ficha-correcciones').innerHTML = lista.length ? `<h3 class="ingresos-titulo">Correcciones manuales</h3>
+    <table class="partes-tabla"><thead><tr><th>Fecha</th><th>Usuario</th><th>Cambios</th><th>Aplica</th><th>Planilla decía</th><th>Nota</th><th></th></tr></thead><tbody>${
+    [...lista].reverse().map((c) => `<tr><td>${esc(fmtFecha(String(c.creado).slice(0, 10)))} ${esc(String(c.creado).slice(11, 16))}</td>
+      <td>${esc(String(c.usuario || '').split('@')[0])}</td><td>${esc(textoCambios(c.cambios || {}))}</td>
+      <td>${c.desde ? `${fmtFecha(c.desde)} a ${fmtFecha(c.hasta)}` : 'Todos los días'}</td>
+      <td>${esc([c.origen?.nombre, c.origen?.rut && `RUT ${c.origen.rut}`, (c.origen?.contratistas || []).join(', ')].filter(Boolean).join(' · '))}</td>
+      <td>${esc(c.nota || '')}</td>
+      <td><button type="button" class="secundario chico" data-deshacer="${esc(c.id)}">Deshacer</button></td></tr>`).join('')}</tbody></table>` : '';
+}
+
+$('#ficha-correcciones').addEventListener('click', async (e) => {
+  const id = e.target.closest('[data-deshacer]')?.dataset.deshacer;
+  if (!id || !confirm('¿Deshacer esta corrección? Los registros vuelven a como estaban antes de ella.')) return;
+  const c = correccionesActuales().find((x) => x.id === id);
+  // Si la ficha existe solo por esta corrección, al deshacer se vuelve a la identidad de origen.
+  if (c && !c.desde && ficha.clave !== c.claveOrigen) claveSiguiente = c.claveOrigen;
+  e.target.disabled = true;
+  try { await deleteDoc(doc(db, COL_CORRECCIONES, id)); } catch (err) {
+    e.target.disabled = false;
+    alert(`No se pudo deshacer: ${err.message}`);
+  }
+});
+
+// Enlace desde la ficha de Pago: /copihue/trabajadores?editar=<clave>
+function abrirDesdeEnlace() {
+  const params = new URLSearchParams(location.search);
+  const clave = params.get('editar');
+  if (!clave) return;
+  history.replaceState(null, '', location.pathname);
+  const t = trabajadores.find((x) => x.clave === clave)
+    || trabajadores.find((x) => x.rut && cuerpoDe(x.rut) && cuerpoDe(x.rut) === cuerpoDe(clave))
+    || trabajadores.find((x) => x.origenes.has(clave));
+  if (!t) { $('#t-aviso').textContent = 'No se encontró al trabajador del enlace.'; return; }
+  abrirFicha(t);
+  abrirEditar();
+}

@@ -17,6 +17,7 @@ import {
 import { db } from './firebase.js';
 import { resumirDia, calcularStats } from './calculo.js';
 import { col, CULTIVO } from './cultivo.js';
+import { iniciarAjustes, ajustarResumen } from './ajustes.js';
 
 const TAM_LOTE = 500;
 const MAX_OPS_BATCH = 450;
@@ -148,15 +149,22 @@ export async function fechasCargadas(desde, hasta, cultivo = CULTIVO) {
   return snap.docs.map((d) => d.id);
 }
 
-/** Días cargados entre dos fechas (inclusive), con su resumen. */
+/**
+ * Días cargados entre dos fechas (inclusive), con su resumen.
+ * `resumen` trae aplicadas las correcciones de Trabajadores y el contratista de las pulseras;
+ * `resumenPlanilla` es el original del SGA.
+ */
 export async function leerDias(desde, hasta, cultivo = CULTIVO) {
   const q = query(
     collection(db, col('dias', cultivo)),
     where(documentId(), '>=', desde),
     where(documentId(), '<=', hasta),
   );
-  const snap = await getDocs(q);
-  return snap.docs.map((d) => d.data()).sort((a, b) => a.fecha.localeCompare(b.fecha));
+  const [snap] = await Promise.all([getDocs(q), iniciarAjustes()]);
+  return snap.docs.map((d) => {
+    const dia = d.data();
+    return { ...dia, resumenPlanilla: dia.resumen, resumen: ajustarResumen(dia.resumen, dia.fecha) };
+  }).sort((a, b) => a.fecha.localeCompare(b.fecha));
 }
 
 /**

@@ -49,6 +49,8 @@
             <option value="Sin RUT">Sin RUT</option>
             <option value="Sin contratista">Sin contratista</option>
             <option value="bien">Bien ingresados</option>
+            <option value="editados">Editados</option>
+            <option value="multi">Más de un contratista</option>
           </select>
         </label>
         <span class="espacio"></span>
@@ -106,13 +108,43 @@
         <span class="espacio"></span>
         <button type="button" id="ficha-valores" class="secundario" aria-pressed="true">Mostrar valores</button>
         <button type="button" id="ficha-exportar" class="secundario" disabled>Exportar .xlsx</button>
+        <button type="button" id="ficha-editar" title="Corregir RUT, nombre o contratista">Editar datos</button>
       </form>
       <div id="ficha-kpis" class="kpis"></div>
+      <div id="ficha-correcciones" class="partes"></div>
       <div id="ficha-ingresos" class="partes"></div>
       <div id="ficha-partes" class="partes"></div>
       <p id="ficha-aviso" class="aviso"></p>
       <div class="tabla-caja"><table id="ficha-tabla"></table></div>
     </div>
+  </dialog>
+
+  <dialog id="editar" aria-labelledby="ed-titulo">
+    <form id="ed-form" class="ed-caja" novalidate>
+      <h2 id="ed-titulo">Editar datos</h2>
+      <p id="ed-sub" class="aviso"></p>
+      <p class="aviso">La planilla no se modifica: la corrección se guarda aparte y se puede deshacer.
+        Deja igual lo que no quieras cambiar.</p>
+      <label>RUT <input id="ed-rut" autocomplete="off" inputmode="text" placeholder="12345678-5" /></label>
+      <label>Nombre <input id="ed-nombre" autocomplete="off" /></label>
+      <label>Contratista <input id="ed-contratista" list="ed-contratistas" autocomplete="off" /></label>
+      <datalist id="ed-contratistas"></datalist>
+      <fieldset class="ed-alcance">
+        <legend>Aplicar a</legend>
+        <label><input type="radio" name="ed-alcance" value="todo" checked /> Todos los días</label>
+        <label><input type="radio" name="ed-alcance" value="rango" /> Un rango de fechas</label>
+        <span id="ed-rango" hidden>
+          <label>Desde <input type="date" id="ed-desde" /></label>
+          <label>Hasta <input type="date" id="ed-hasta" /></label>
+        </span>
+      </fieldset>
+      <label>Nota (opcional) <input id="ed-nota" autocomplete="off" maxlength="200" /></label>
+      <p id="ed-error" class="ed-error" role="alert"></p>
+      <div class="ed-botones">
+        <button type="button" id="ed-cancelar" class="secundario">Cancelar</button>
+        <button type="submit" id="ed-guardar">Guardar</button>
+      </div>
+    </form>
   </dialog>
 
   <script type="module" src="/src/trabajadores.js"></script>
