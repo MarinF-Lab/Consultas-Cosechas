@@ -10,7 +10,7 @@ class Persona(var nombre: String) {
 
 /**
  * Trabajadores ya registrados en Consultas Cosechas (Fundo Copihue), tomados del resumen
- * de cada día cargado en cerezas y arándanos. Se usa para sugerir nombre y empleador.
+ * de cada día cargado en cerezas y arándanos. Se usa para sugerir nombre y contratista.
  */
 class Directorio(val personas: Map<String, Persona>, val contratistas: Set<String>) {
 

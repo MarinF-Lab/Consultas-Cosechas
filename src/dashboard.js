@@ -1,9 +1,8 @@
 // Dashboard de cosecha: gráficos animados con ECharts (se carga solo al abrir la pestaña).
 import * as echarts from 'echarts/core';
-import { BarChart, LineChart, PieChart, HeatmapChart, ScatterChart } from 'echarts/charts';
+import { BarChart, LineChart, PieChart } from 'echarts/charts';
 import {
-  GridComponent, TooltipComponent, LegendComponent, CalendarComponent,
-  VisualMapComponent, MarkLineComponent, GraphicComponent,
+  GridComponent, TooltipComponent, LegendComponent, MarkLineComponent, GraphicComponent,
 } from 'echarts/components';
 import { CanvasRenderer } from 'echarts/renderers';
 import { UniversalTransition, LabelLayout } from 'echarts/features';
@@ -12,8 +11,8 @@ import { SIN_ASIGNAR } from './calculo.js';
 import { CULTIVO } from './cultivo.js';
 
 echarts.use([
-  BarChart, LineChart, PieChart, HeatmapChart, ScatterChart, GridComponent, TooltipComponent, LegendComponent,
-  CalendarComponent, VisualMapComponent, MarkLineComponent, GraphicComponent, CanvasRenderer,
+  BarChart, LineChart, PieChart, GridComponent, TooltipComponent, LegendComponent,
+  MarkLineComponent, GraphicComponent, CanvasRenderer,
   UniversalTransition, LabelLayout,
 ]);
 
@@ -34,6 +33,7 @@ const GRILLA = '#eceef1';
 const SIN_MOVIMIENTO = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 const fmtN = new Intl.NumberFormat('es-CL', { maximumFractionDigits: 0 });
+const fmt2 = new Intl.NumberFormat('es-CL', { maximumFractionDigits: 2 });
 const fmt1 = new Intl.NumberFormat('es-CL', { maximumFractionDigits: 1 });
 const DIAS = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
 const $ = (s) => document.querySelector(s);
@@ -73,7 +73,7 @@ const EJE_VALOR = { type: 'value', ...EJE, axisLabel: { ...EJE.axisLabel, format
 let ctx = null; // { config, alFiltrar, abrirFicha }
 let dias = [];       // días del rango (con stats)
 let diasPrevios = []; // periodo anterior de igual largo
-let temporada = [];  // fechas de todos los días cargados (para el calendario)
+let temporada = [];  // fechas de todos los días cargados
 const filtro = { desde: '', hasta: '', contratista: '', variedad: '' };
 const graficos = {};
 
@@ -218,7 +218,7 @@ function render() {
   renderContratista(a);
   renderTop(a);
   renderHora(a);
-  renderCalendario(a);
+  renderCuarteles();
 }
 
 function renderChips() {
@@ -322,6 +322,13 @@ function renderDias(a) {
     yAxis: EJE_VALOR,
     series,
   }, { notMerge: true });
+  const g = grafico('#g-dias');
+  g.off('click');
+  g.on('click', (p) => {
+    diaCuartel = fechas[p.dataIndex] ?? diaCuartel;
+    renderCuarteles();
+    $('#c-cuarteles').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  });
 }
 
 function renderVariedad(a) {
@@ -465,120 +472,105 @@ function renderHora(a) {
   }, { notMerge: true });
 }
 
-const MESES = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'];
+// ---------- Variedades por cuartel (un día o todo el rango) ----------
+let diaCuartel = null;  // fecha elegida; '' = todo el rango; null = aún no elegido
+const naturales = new Intl.Collator('es', { numeric: true, sensitivity: 'base' });
+const COL_CANT = ES_KG ? 'Bandejas' : 'Totes';  // la otra medida que se muestra junto a la principal
 
-/** Calendario de pared: columnas L→D, una fila por semana, solo las semanas del rango. */
-function renderCalendario(a) {
-  const el = $('#g-calendario');
-  const g = grafico('#g-calendario');
+function conectarCuarteles() {
+  if (conectarCuarteles.listo) return;
+  conectarCuarteles.listo = true;
+  $('#cu-dia').addEventListener('change', (e) => { diaCuartel = e.target.value; renderCuarteles(); });
+  const mover = (paso) => {
+    const fechas = dias.map((d) => d.fecha);
+    if (!fechas.length) return;
+    const i = fechas.indexOf(diaCuartel);
+    const j = i < 0 ? (paso > 0 ? 0 : fechas.length - 1) : Math.min(fechas.length - 1, Math.max(0, i + paso));
+    diaCuartel = fechas[j];
+    renderCuarteles();
+  };
+  $('#cu-ant').addEventListener('click', () => mover(-1));
+  $('#cu-sig').addEventListener('click', () => mover(1));
+}
+
+function renderCuarteles() {
+  conectarCuarteles();
   const fechas = dias.map((d) => d.fecha);
-  if (!fechas.length) { g.clear(); return; }
+  if (diaCuartel === null || (diaCuartel && !fechas.includes(diaCuartel))) diaCuartel = fechas[fechas.length - 1] || '';
+  $('#cu-dia').innerHTML = `<option value="">Todo el rango</option>${[...fechas].reverse()
+    .map((f) => `<option value="${f}">${fechaCorta(f)}-${f.slice(0, 4)} ${DIAS[diaSemana(f)]}</option>`).join('')}`;
+  $('#cu-dia').value = diaCuartel;
+  $('#cu-ant').disabled = !diaCuartel || fechas.indexOf(diaCuartel) <= 0;
+  $('#cu-sig').disabled = !diaCuartel || fechas.indexOf(diaCuartel) >= fechas.length - 1;
 
-  // Lunes de la primera semana → domingo de la última.
-  const lunes = sumarDias(fechas[0], -((diaSemana(fechas[0]) + 6) % 7));
-  const domingo = sumarDias(fechas[fechas.length - 1], (7 - diaSemana(fechas[fechas.length - 1])) % 7);
-  const celdas = [];
-  for (let f = lunes; f <= domingo; f = sumarDias(f, 1)) celdas.push(f);
-  const semanas = celdas.length / 7;
-  // Llena el mismo alto que el gráfico vecino (300 px); crece solo si hay muchas semanas.
-  const altoFila = Math.min(110, Math.max(46, Math.floor(270 / semanas)));
-  const alto = 30 + semanas * altoFila;
-  if (el.style.height !== `${alto}px`) { el.style.height = `${alto}px`; g.resize(); }
+  // cuartel → variedad → { m: medida principal, t: envases, kg }
+  const porCuartel = new Map();
+  for (const d of dias.filter((x) => !diaCuartel || x.fecha === diaCuartel)) {
+    for (const x of (d.stats.cuar || []).filter(pasa)) {
+      const c = porCuartel.get(x.q) || porCuartel.set(x.q, new Map()).get(x.q);
+      const v = c.get(x.v) || c.set(x.v, { m: 0, t: 0, kg: 0 }).get(x.v);
+      v.m += x[M]; v.t += x.t; v.kg += x.kg;
+    }
+  }
+  const cuarteles = [...porCuartel.keys()].sort(naturales.compare);
+  const vars = todasVariedades().filter((v) => cuarteles.some((q) => porCuartel.get(q).has(v)));
+  const totalDe = (q) => [...porCuartel.get(q).values()].reduce((s, x) => s + x.m, 0);
+  const total = cuarteles.reduce((s, q) => s + totalDe(q), 0);
+  const r2 = (x) => Math.round(x * 100) / 100;
+  $('#cu-total').textContent = cuarteles.length
+    ? `${fmtN.format(r2(total))} ${UNI} en ${cuarteles.length} ${cuarteles.length === 1 ? 'cuartel' : 'cuarteles'}`
+    : 'Sin datos de cuartel para esta selección.';
 
-  const enRango = new Set(fechas);
-  const feriados = new Set(ctx.config.feriados || []);
-  const max = Math.max(1, ...Object.values(a.porFecha));
-  const unDia = filtro.desde === filtro.hasta;
-  const oscuro = (v) => v / max > 0.45;
-
-  // Tamaño de letra según el ancho de cada celda (en celular son angostas).
-  const anchoCelda = (g.getWidth() - 8) / 7;
-  const largoMax = Math.max(1, ...fechas.map((f) => fmtN.format(a.porFecha[f] || 0).length));
-  const letraT = Math.max(10, Math.min(16, Math.floor((anchoCelda - 8) / (largoMax * 0.62))));
-  const compacto = anchoCelda < 80;
-
-  const etiquetas = celdas.map((f, i) => {
-    const t = a.porFecha[f] || 0;
-    const dentro = enRango.has(f);
-    const festivo = diaSemana(f) === 0 || feriados.has(f);
-    const num = Number(f.slice(8, 10));
-    const mes = !compacto && (num === 1 || i === 0) ? ` ${MESES[Number(f.slice(5, 7)) - 1]}` : '';
-    const marca = feriados.has(f) ? `{fer|${compacto ? 'F' : 'Feriado'}}` : '';
-    const claro = dentro && t && oscuro(t);
-    return {
-      value: [f, t],
-      dentro,
-      label: {
-        formatter: `{d|${num}${mes}}${marca}\n{t|${dentro ? (t ? fmtN.format(t) : '—') : ''}}`,
-        rich: {
-          d: { fontSize: compacto ? 10 : 11, color: claro ? 'rgba(255,255,255,.85)' : !dentro ? '#b3b8bf' : festivo ? FESTIVO : SUAVE, fontWeight: festivo ? 700 : 400, padding: [0, 4, 4, 0] },
-          fer: { fontSize: 9, color: '#fff', backgroundColor: FESTIVO, borderRadius: 4, padding: [2, 4] },
-          t: { fontSize: letraT, fontWeight: 700, color: claro ? '#fff' : TEXTO },
-        },
-      },
-    };
-  });
-
+  const g = grafico('#g-cuarteles');
+  const angosto = esAngosto();
   g.setOption({
     ...ANIM,
+    grid: angosto
+      ? { left: 70, right: 16, top: 36, bottom: 8, containLabel: false }
+      : { left: 48, right: 16, top: 36, bottom: 40 },
+    legend: { top: 0, left: 0, icon: 'roundRect', itemWidth: 12, itemHeight: 12, textStyle: { color: TEXTO } },
     tooltip: {
-      ...TOOLTIP,
-      formatter: (x) => {
-        const f = x.value[0];
-        if (!enRango.has(f)) return `<b>${fechaCorta(f)} ${DIAS[diaSemana(f)]}</b><br><span style="color:${SUAVE}">Fuera del rango</span>`;
-        const fer = feriados.has(f) ? ' · Feriado' : '';
-        const pista = unDia ? 'Clic para volver a la temporada' : 'Clic para ver solo este día';
-        return `<b>${fechaCorta(f)} ${DIAS[diaSemana(f)]}${fer}</b><br>${fmtN.format(x.value[1])} ${UNI}<br><span style="color:${SUAVE};font-size:11px">${pista}</span>`;
+      ...TOOLTIP, trigger: 'axis', axisPointer: { type: 'shadow', shadowStyle: { color: SOMBRA(0.06) } },
+      formatter: (ps) => {
+        const q = cuarteles[ps[0].dataIndex];
+        const filas = ps.filter((x) => x.value).map((x) =>
+          `<div style="display:flex;gap:14px;justify-content:space-between">${x.marker}<span style="flex:1">${esc(x.seriesName)}</span><b>${fmtN.format(x.value)}</b></div>`);
+        return `<b>Cuartel ${esc(q)}</b> · ${fmtN.format(r2(totalDe(q)))} ${UNI}<br>${filas.join('')}`;
       },
     },
-    visualMap: { show: false, min: 0, max, seriesIndex: 0, inRange: { color: RAMPA } },
-    calendar: {
-      orient: 'vertical',
-      range: [lunes, domingo],
-      top: 26, left: 4, right: 4, bottom: 4,
-      cellSize: ['auto', 'auto'],
-      splitLine: { show: false },
-      itemStyle: { borderColor: '#fff', borderWidth: 4, color: '#f6f7f9' },
-      dayLabel: { firstDay: 1, position: 'start', margin: 8, nameMap: ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'], color: SUAVE, fontSize: 11 },
-      monthLabel: { show: false },
-      yearLabel: { show: false },
+    [angosto ? 'yAxis' : 'xAxis']: {
+      type: 'category', data: cuarteles, inverse: angosto, ...EJE, splitLine: { show: false },
+      axisLabel: { ...EJE.axisLabel, interval: 0, rotate: !angosto && cuarteles.length > 14 ? 45 : 0 },
     },
-    series: [
-      {
-        type: 'heatmap',
-        coordinateSystem: 'calendar',
-        data: fechas.filter((f) => a.porFecha[f]).map((f) => [f, a.porFecha[f]]),
-        itemStyle: { borderRadius: 10, borderColor: '#fff', borderWidth: 4 },
-        emphasis: { itemStyle: { shadowBlur: 14, shadowColor: SOMBRA(0.35) } },
+    [angosto ? 'xAxis' : 'yAxis']: EJE_VALOR,
+    series: vars.map((v, i) => ({
+      name: v, type: 'bar', stack: 'cuartel', barMaxWidth: 34,
+      itemStyle: {
+        color: colorVariedad(v), borderColor: '#fff', borderWidth: 1,
+        borderRadius: i === vars.length - 1 ? (angosto ? [0, 6, 6, 0] : [6, 6, 0, 0]) : 0,
       },
-      {
-        type: 'scatter',
-        coordinateSystem: 'calendar',
-        symbolSize: 1,
-        itemStyle: { color: 'transparent' },
-        data: etiquetas,
-        label: { show: true, position: 'inside', align: 'center', lineHeight: 20 },
-        emphasis: { scale: false },
-        animationDelay: (i) => i * 25,
-      },
-    ],
+      emphasis: { focus: 'series' },
+      data: cuarteles.map((q) => r2(porCuartel.get(q).get(v)?.m || 0)),
+      animationDelay: (idx) => idx * 30 + i * 100,
+    })),
   }, { notMerge: true });
+  // En celular, una barra horizontal por cuartel: el alto crece con la cantidad.
+  const alto = angosto ? Math.max(260, 60 + cuarteles.length * 30) : 300;
+  if ($('#g-cuarteles').offsetHeight !== alto) { $('#g-cuarteles').style.height = `${alto}px`; g.resize(); }
 
-  g.off('click');
-  g.on('click', (p) => {
-    const f = p.value?.[0];
-    if (!f || !enRango.has(f)) return;
-    if (unDia) {
-      filtro.desde = temporada[0] || f;
-      filtro.hasta = temporada[temporada.length - 1] || f;
-    } else {
-      filtro.desde = f;
-      filtro.hasta = f;
-    }
-    $('#d-desde').value = filtro.desde;
-    $('#d-hasta').value = filtro.hasta;
-    recargar();
-  });
+  // Tabla: una fila por cuartel y variedad, con subtotal por cuartel.
+  const pct = (x) => (total ? `${fmt2.format(Math.round((x / total) * 1000) / 10)}%` : '');
+  const num = (x, kg) => (x ? (kg ? fmt2.format(r2(x)) : fmtN.format(Math.round(x))) : '');
+  const cab = `<thead><tr><th>Cuartel</th><th>Variedad</th><th class="num">${ES_KG ? 'Kilos' : 'Totes'}</th><th class="num">${ES_KG ? COL_CANT : 'Kilos'}</th><th class="num">% ${diaCuartel ? 'del día' : 'del rango'}</th></tr></thead>`;
+  const filas = cuarteles.map((q) => {
+    const vs = [...porCuartel.get(q)].sort((a, b) => b[1].m - a[1].m);
+    const sub = vs.reduce((s, [, x]) => ({ m: s.m + x.m, t: s.t + x.t, kg: s.kg + x.kg }), { m: 0, t: 0, kg: 0 });
+    const otra = (x) => (ES_KG ? num(x.t) : num(x.kg, true));
+    return vs.map(([v, x], k) => `<tr><td>${k === 0 ? `<b>${esc(q)}</b>` : ''}</td><td><span class="punto" style="background:${colorVariedad(v)}"></span>${esc(v)}</td>
+      <td class="num">${num(x.m, ES_KG)}</td><td class="num">${otra(x)}</td><td class="num">${pct(x.m)}</td></tr>`).join('')
+      + (vs.length > 1 ? `<tr class="subtotal"><td></td><td>Total ${esc(q)}</td><td class="num">${num(sub.m, ES_KG)}</td><td class="num">${otra(sub)}</td><td class="num">${pct(sub.m)}</td></tr>` : '');
+  }).join('');
+  $('#cu-tabla').innerHTML = cuarteles.length ? `${cab}<tbody>${filas}</tbody>` : '';
 }
 
 function filtrarPor(clave, valor) {

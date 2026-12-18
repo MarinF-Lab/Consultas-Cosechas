@@ -81,11 +81,11 @@
                         android:orientation="vertical">
                         <TextView style="@style/Etiqueta"
                             android:layout_width="wrap_content" android:layout_height="wrap_content"
-                            android:text="EMPLEADOR" />
+                            android:text="CONTRATISTA" />
                         <com.google.android.material.textfield.TextInputLayout
                             style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
                             android:layout_width="match_parent" android:layout_height="wrap_content"
-                            android:hint="Empleador o contratista">
+                            android:hint="Contratista">
                             <com.google.android.material.textfield.MaterialAutoCompleteTextView
                                 android:id="@+id/empleador"
                                 android:layout_width="match_parent" android:layout_height="wrap_content"
@@ -97,7 +97,7 @@
                             android:id="@+id/empleadorInfo"
                             android:layout_width="match_parent" android:layout_height="wrap_content"
                             android:layout_marginTop="6dp"
-                            android:text="Los RUT que grabes quedan asociados a este empleador hasta que lo cambies."
+                            android:text="Los RUT que grabes quedan asociados a este contratista hasta que lo cambies."
                             android:textColor="@color/suave" android:textSize="13sp" />
                     </LinearLayout>
                 </com.google.android.material.card.MaterialCardView>

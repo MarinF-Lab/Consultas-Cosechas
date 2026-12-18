@@ -33,6 +33,7 @@ td.envolver { white-space: normal; min-width: 180px; max-width: 320px; }
 .distinto { color: #9b1b30; font-weight: 600; }
 .sin-cosecha { color: #8a5a00; }
 .etq.pulsera { background: #e7f2ec; color: #2e6b4f; }
+.etq.revisar { background: #fff4dd; color: #8a5a00; }
 .etq.nada { background: #f1f2f4; color: #6b7280; }
 .ingresos-titulo { font-weight: 700; padding: .6rem .8rem 0; margin: 0; }
 

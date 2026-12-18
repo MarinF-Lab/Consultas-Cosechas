@@ -5,6 +5,7 @@ import { CULTIVO, redondear as redondearActual, redondearCon } from './cultivo.j
 let redondear = redondearActual;
 
 export const SIN_ASIGNAR = '(Sin asignar)';
+export const SIN_CUARTEL = '(Sin cuartel)';
 export const TIPOS_TARIFA = ['normal', 'horario', 'festivo'];
 
 const claveTrabajador = (f) => `${f.contratista}|${f.trabajador}|${f.rut}`;
@@ -213,10 +214,12 @@ export function consolidarPeriodo(dias, config) {
  * Estadísticas livianas de un día para el dashboard (se guardan en cargas/{fecha}).
  *   cubo: [{c: contratista, v: variedad, h: "HH", t: totes, kg}]
  *   trab: [{n: trabajador, c: contratista, r: rut, v: variedad, t: totes, kg}]
+ *   cuar: [{c: contratista, v: variedad, q: cuartel, t: totes, kg}]
  */
 export function calcularStats(registros) {
   const cubo = new Map();
   const trab = new Map();
+  const cuar = new Map();
   const redondear = (x) => Math.round(x * 100) / 100;
   for (const r of registros) {
     const c = r.empleador || SIN_ASIGNAR;
@@ -228,7 +231,11 @@ export function calcularStats(registros) {
     const k2 = `${n}|${c}|${r.rut}|${r.variedad}`;
     const b = trab.get(k2) || trab.set(k2, { n, c, r: r.rut, v: r.variedad, t: 0, kg: 0 }).get(k2);
     b.t += r.cantidad; b.kg += r.pesoNeto || 0;
+    const q = r.cuartel || SIN_CUARTEL;
+    const k3 = `${c}|${r.variedad}|${q}`;
+    const e = cuar.get(k3) || cuar.set(k3, { c, v: r.variedad, q, t: 0, kg: 0 }).get(k3);
+    e.t += r.cantidad; e.kg += r.pesoNeto || 0;
   }
   const fin = (x) => ({ ...x, kg: redondear(x.kg) });
-  return { cubo: [...cubo.values()].map(fin), trab: [...trab.values()].map(fin) };
+  return { cubo: [...cubo.values()].map(fin), trab: [...trab.values()].map(fin), cuar: [...cuar.values()].map(fin) };
 }

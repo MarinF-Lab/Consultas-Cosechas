@@ -41,6 +41,16 @@
             <option value="sin-cosecha">Con pulsera, sin cosecha</option>
           </select>
         </label>
+        <label>Estado
+          <select id="t-estado">
+            <option value="">Todos</option>
+            <option value="mal">Mal ingresados</option>
+            <option value="Sin nombre">Sin nombre</option>
+            <option value="Sin RUT">Sin RUT</option>
+            <option value="Sin contratista">Sin contratista</option>
+            <option value="bien">Bien ingresados</option>
+          </select>
+        </label>
         <span class="espacio"></span>
         <button type="button" id="t-valores" class="secundario" aria-pressed="true">Mostrar valores</button>
         <button type="button" id="t-exportar" class="secundario" disabled>Exportar .xlsx</button>
@@ -63,7 +73,7 @@
         <button type="button" class="secundario" data-rango-ingresos="hoy">Hoy</button>
         <button type="button" class="secundario" data-rango-ingresos="7">7 días</button>
         <button type="button" class="secundario" data-rango-ingresos="todo">Todo</button>
-        <label>Empleador <select id="i-empleador"><option value="">Todos</option></select></label>
+        <label>Contratista <select id="i-empleador"><option value="">Todos</option></select></label>
         <label class="ancho">Buscar <input id="i-buscar" placeholder="Nombre o RUT" autocomplete="off" /></label>
         <span class="espacio"></span>
         <button type="button" id="i-exportar" class="secundario" disabled>Exportar .xlsx</button>

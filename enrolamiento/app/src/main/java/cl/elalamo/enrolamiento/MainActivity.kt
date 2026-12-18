@@ -29,7 +29,7 @@ import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 
 /**
- * Grabar: se fija el empleador, se escribe el RUT (el nombre se sugiere y se puede corregir)
+ * Grabar: se fija el contratista (empleador), se escribe el RUT (el nombre se sugiere y se puede corregir)
  * y al acercar la pulsera se graba el RUT, se verifica y se registra el ingreso en Firestore.
  * Leer: muestra lo que tiene grabado una pulsera y su último enrolamiento.
  */
@@ -190,14 +190,14 @@ class MainActivity : AppCompatActivity(), NfcAdapter.ReaderCallback {
         val nom = nombre()
         pedido = null
         when {
-            emp.isEmpty() -> estado(Tono.NEUTRO, "Escribe el empleador", "Queda fijo para todos los RUT que grabes después.")
-            b.rut.text.isNullOrBlank() -> estado(Tono.NEUTRO, "Escribe el RUT", "Empleador: $emp")
+            emp.isEmpty() -> estado(Tono.NEUTRO, "Escribe el contratista", "Queda fijo para todos los RUT que grabes después.")
+            b.rut.text.isNullOrBlank() -> estado(Tono.NEUTRO, "Escribe el RUT", "Contratista: $emp")
             rut == null -> estado(Tono.NEUTRO, "RUT incompleto", "Escribe el RUT con su dígito verificador.")
             !rut.valido -> estado(Tono.ERROR, "Revisa el RUT", "El dígito verificador no corresponde.")
             nom.isEmpty() -> estado(Tono.NEUTRO, "Escribe el nombre", "RUT ${rut.conPuntos}")
             else -> {
                 pedido = Pedido(rut, nom, directorio?.buscar(rut)?.nombre, emp)
-                estado(Tono.LISTO, "Acerca la pulsera para grabar", "${rut.texto} · $nom\nEmpleador: $emp")
+                estado(Tono.LISTO, "Acerca la pulsera para grabar", "${rut.texto} · $nom\nContratista: $emp")
             }
         }
     }
@@ -226,7 +226,7 @@ class MainActivity : AppCompatActivity(), NfcAdapter.ReaderCallback {
             runOnUiThread {
                 vibrar(false)
                 estado(Tono.ERROR, "Faltan datos para grabar",
-                    "Esta pulsera tiene: ${texto ?: "nada grabado"}.\nCompleta empleador, RUT y nombre, y vuelve a acercarla.")
+                    "Esta pulsera tiene: ${texto ?: "nada grabado"}.\nCompleta contratista, RUT y nombre, y vuelve a acercarla.")
             }
             return
         }

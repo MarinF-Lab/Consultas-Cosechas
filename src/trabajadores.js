@@ -72,9 +72,10 @@ async function cargar() {
   try {
     const partes = await Promise.all(Object.values(CULTIVOS).map(async (c) => {
       const [config, dias] = await Promise.all([leerConfig(c), leerDias('0000-00-00', '9999-99-99', c)]);
-      return dias.flatMap((d) => calcularPagoDia((d.resumen || []).filter((f) => f.trabajador !== SIN_ASIGNAR), d.fecha, config, c)
+      return dias.flatMap((d) => calcularPagoDia(d.resumen || [], d.fecha, config, c)
         .map((p) => ({
-          cultivo: c.id, fecha: d.fecha, contratista: p.contratista, trabajador: p.trabajador, rut: p.rut || '',
+          cultivo: c.id, fecha: d.fecha, contratista: p.contratista, contratistaPlanilla: p.contratista,
+          trabajador: p.trabajador, rut: p.rut || '',
           cantidad: c.envase ? p.envases : p.totalTotes,
           kilos: c.campoPago === 'pesoNeto' ? redondearCon(p.totalTotes, c) : null,
           pago: p.pagoTotal, ajuste: p.ajustePiso, aplicaPiso: p.aplicaPiso, sinTarifa: p.sinTarifa,
@@ -93,7 +94,35 @@ async function cargar() {
   }
 }
 
-const claveDe = (r) => r.rut || `nombre:${r.trabajador}`;
+// Por RUT; sin RUT, por nombre; sin RUT ni nombre, por contratista.
+const claveDe = (r) => r.rut || (r.trabajador !== SIN_ASIGNAR ? `nombre:${r.trabajador}` : `sindatos:${r.contratistaPlanilla}`);
+
+// Problemas de la planilla en un registro (lo corregido por la pulsera no cuenta).
+function problemasDe(r) {
+  const p = [];
+  if (r.trabajador === SIN_ASIGNAR) p.push('Sin nombre');
+  if (!r.rut) p.push('Sin RUT');
+  if (r.contratista === SIN_ASIGNAR) p.push('Sin contratista');
+  return p;
+}
+
+// Contratista por pulsera: desde la fecha de grabación manda el contratista elegido en la app
+// (la grabación vigente en cada fecha). Los días anteriores quedan con el de la planilla.
+function aplicarPulseras() {
+  const porCuerpo = new Map();
+  for (const i of [...ingresos].sort((a, b) => horaDe(a).localeCompare(horaDe(b)))) {
+    if (!i.empleador) continue;
+    const c = i.cuerpo || cuerpoDe(i.rut);
+    (porCuerpo.get(c) || porCuerpo.set(c, []).get(c)).push(i);
+  }
+  for (const r of registros) {
+    const lista = r.rut ? porCuerpo.get(cuerpoDe(r.rut)) : null;
+    let vigente = null;
+    for (const i of lista || []) if (i.fecha <= r.fecha) vigente = i;
+    r.porPulsera = Boolean(vigente);
+    r.contratista = vigente ? vigente.empleador : r.contratistaPlanilla;
+  }
+}
 let cosechaLista = false;
 
 function escucharIngresos() {
@@ -113,6 +142,7 @@ function escucharIngresos() {
 // Recalcula todo cuando llegan los datos de cosecha o cambian los ingresos.
 function refrescar() {
   if (!cosechaLista) return;
+  aplicarPulseras();
   agrupar();
   llenarContratistas();
   llenarEmpleadores();
@@ -130,11 +160,13 @@ function agrupar() {
     const k = claveDe(r);
     let t = mapa.get(k);
     if (!t) {
-      t = { clave: k, rut: r.rut, nombre: r.trabajador, nombres: new Set(), contratistas: new Set(), cultivos: new Set(),
-        fechas: new Set(), primero: r.fecha, ultimo: r.fecha, totes: 0, kilos: 0, bandejas: 0, pago: 0 };
+      t = { clave: k, rut: r.rut, nombre: '', nombres: new Set(), contratistas: new Set(), cultivos: new Set(),
+        fechas: new Set(), primero: r.fecha, ultimo: r.fecha, totes: 0, kilos: 0, bandejas: 0, pago: 0, problemas: new Set() };
       mapa.set(k, t);
     }
     t.nombres.add(r.trabajador);
+    if (!t.nombre && r.trabajador !== SIN_ASIGNAR) t.nombre = r.trabajador;
+    problemasDe(r).forEach((x) => t.problemas.add(x));
     t.contratistas.add(r.contratista);
     t.cultivos.add(r.cultivo);
     t.fechas.add(r.fecha);
@@ -151,15 +183,19 @@ function agrupar() {
     (porCuerpo.get(c) || porCuerpo.set(c, []).get(c)).push(i);
   }
   for (const t of mapa.values()) {
-    t.ingresos = porCuerpo.get(cuerpoDe(t.rut)) || [];
-    porCuerpo.delete(cuerpoDe(t.rut));
+    if (!t.nombre) {
+      const enPulsera = (porCuerpo.get(cuerpoDe(t.rut)) || [])[0]?.nombre;
+      t.nombre = enPulsera || (t.rut ? '(Sin nombre)' : `(Sin nombre ni RUT) · ${[...t.contratistas][0] || ''}`);
+    }
+    t.ingresos = (t.rut && porCuerpo.get(cuerpoDe(t.rut))) || [];
+    if (t.rut) porCuerpo.delete(cuerpoDe(t.rut));
   }
   for (const [c, lista] of porCuerpo) {
     const ultimo = lista[0];
     mapa.set(`pulsera:${c}`, {
       clave: `pulsera:${c}`, rut: ultimo.rut, nombre: ultimo.nombre || '', nombres: new Set([ultimo.nombre]),
       contratistas: new Set(), cultivos: new Set(), fechas: new Set(), primero: '', ultimo: '',
-      totes: 0, kilos: 0, bandejas: 0, pago: 0, sinCosecha: true, ingresos: lista,
+      totes: 0, kilos: 0, bandejas: 0, pago: 0, sinCosecha: true, ingresos: lista, problemas: new Set(),
     });
   }
   trabajadores = [...mapa.values()].sort((a, b) => a.nombre.localeCompare(b.nombre));
@@ -175,7 +211,7 @@ function llenarContratistas() {
 }
 
 // ---------- Lista ----------
-['#t-buscar', '#t-contratista', '#t-cultivo', '#t-pulsera'].forEach((s) => $(s).addEventListener('input', renderLista));
+['#t-buscar', '#t-contratista', '#t-cultivo', '#t-pulsera', '#t-estado'].forEach((s) => $(s).addEventListener('input', renderLista));
 $('#t-filtros').addEventListener('submit', (e) => e.preventDefault());
 
 function filtrados() {
@@ -183,7 +219,11 @@ function filtrados() {
   const contratista = $('#t-contratista').value;
   const cultivo = $('#t-cultivo').value;
   const pulsera = $('#t-pulsera').value;
+  const estado = $('#t-estado').value;
   return trabajadores.filter((t) => {
+    if (estado === 'mal' && !t.problemas.size) return false;
+    if (estado === 'bien' && t.problemas.size) return false;
+    if (['Sin nombre', 'Sin RUT', 'Sin contratista'].includes(estado) && !t.problemas.has(estado)) return false;
     if (pulsera === 'con' && !t.ingresos.length) return false;
     if (pulsera === 'sin' && t.ingresos.length) return false;
     if (pulsera === 'sin-cosecha' && !t.sinCosecha) return false;
@@ -211,6 +251,7 @@ function columnasLista() {
     { t: 'Bandejas', n: true, v: (t) => t.bandejas },
     ...(ocultarValores ? [] : [{ t: 'Pago total', n: true, $: true, v: (t) => t.pago }]),
     { t: 'Pulsera', v: textoPulsera, ancho: 26 },
+    { t: 'Revisar', v: (t) => [...t.problemas].join(', '), ancho: 24 },
   ];
 }
 
@@ -226,6 +267,7 @@ function renderLista() {
     ['En ambos', fmt0.format(cuenta((t) => t.cultivos.size > 1))],
     ['Con más de un contratista', fmt0.format(cuenta((t) => t.contratistas.size > 1))],
     ['Con pulsera', fmt0.format(cuenta((t) => t.ingresos.length))],
+    ['Mal ingresados', fmt0.format(cuenta((t) => t.problemas.size))],
   ].map(([t, v]) => `<div class="kpi"><span>${t}</span><b>${v}</b></div>`).join('');
   $('#t-aviso').textContent = registros.length
     ? `Temporada ${fmtFecha(temporada.desde)} a ${fmtFecha(temporada.hasta)} · mostrando ${fmt0.format(lista.length)} de ${fmt0.format(trabajadores.length)}.`
@@ -238,6 +280,7 @@ function renderLista() {
     if (c.n) return v ? (c.kg ? fmt2.format(v) : fmt0.format(v)) : '';
     if (c.t === 'Cultivo') return `<span class="etq ${v === 'Ambos' ? 'ambos' : v === 'Cerezas' ? 'cerezas' : v === 'Arándanos' ? 'arandanos' : 'nada'}">${esc(v)}</span>`;
     if (c.t === 'Pulsera') return v ? `<span class="etq pulsera">${esc(v)}</span>` : '';
+    if (c.t === 'Revisar') return [...t.problemas].map((x) => `<span class="etq revisar">${esc(x)}</span>`).join(' ');
     return esc(v);
   };
   $('#t-tabla').innerHTML = `<thead><tr>${cols.map((c) => `<th class="${c.n ? 'num' : ''}">${c.t}</th>`).join('')}</tr></thead>
@@ -377,7 +420,9 @@ function renderTablaFicha(filas) {
       <td class="flecha">${abierto ? '▾' : '▸'}</td>
       <td>${fmtFecha(r.fecha)} ${diaSemana(r.fecha)}</td>
       <td><span class="etq ${r.cultivo}">${NOMBRE_CULTIVO[r.cultivo]}</span></td>
-      <td>${esc(r.contratista)}</td>
+      <td>${esc(r.contratista)}${r.porPulsera ? ` <span class="etq pulsera" title="Contratista elegido al grabar la pulsera">por pulsera</span>${
+        r.contratistaPlanilla !== r.contratista ? `<br><small class="aviso">Planilla: ${esc(r.contratistaPlanilla)}</small>` : ''}` : ''}${
+        problemasDe(r).map((x) => ` <span class="etq revisar">${esc(x)}</span>`).join('')}</td>
       <td class="num">${fmt0.format(r.cantidad)} ${unidadDe(r.cultivo)}</td>
       <td class="num">${r.kilos != null ? fmt2.format(r.kilos) : ''}</td>
       ${ocultarValores ? '' : `<td class="num"><b>${fmt$(r.pago)}</b></td><td>${r.aplicaPiso ? 'Sí' : 'No'}</td>`}
@@ -400,8 +445,8 @@ const COLS_ENTREGA = [
 const entregasDe = (r) => {
   const lista = detalles.get(`${r.fecha}|${r.cultivo}`);
   if (!Array.isArray(lista)) return lista;
-  return lista.filter((e) => (e.empleador || SIN_ASIGNAR) === r.contratista
-    && (r.rut ? e.rut === r.rut : e.cosechero === r.trabajador));
+  return lista.filter((e) => (e.empleador || SIN_ASIGNAR) === r.contratistaPlanilla
+    && (r.rut ? e.rut === r.rut : (e.cosechero || SIN_ASIGNAR) === r.trabajador));
 };
 
 function filaEntregas(r, colspan) {
@@ -613,7 +658,7 @@ function renderIngresosFicha() {
   const lista = ficha?.ingresos || [];
   const nombreCosecha = ficha && !ficha.sinCosecha ? ficha.nombre : '';
   $('#ficha-ingresos').innerHTML = lista.length ? `<p class="ingresos-titulo">Pulsera · ${lista.length === 1 ? '1 grabación' : `${lista.length} grabaciones`}</p>
-    <table class="partes-tabla"><thead><tr><th>Fecha</th><th>Hora</th><th>Empleador</th><th>Nombre grabado</th><th>Pulsera</th><th>Antes tenía</th></tr></thead><tbody>${
+    <table class="partes-tabla"><thead><tr><th>Fecha</th><th>Hora</th><th>Contratista</th><th>Nombre grabado</th><th>Pulsera</th><th>Antes tenía</th></tr></thead><tbody>${
     lista.map((i) => `<tr><td>${fmtFecha(i.fecha)}</td><td>${esc(i.hora)}</td><td>${esc(i.empleador)}</td>
       <td class="${nombreCosecha && normalizar(i.nombre) !== normalizar(nombreCosecha) ? 'distinto' : ''}">${esc(i.nombre)}</td>
       <td>${esc(i.serie)}</td><td>${esc(i.anterior || '')}</td></tr>`).join('')}</tbody></table>`
@@ -673,7 +718,7 @@ function renderIngresos() {
   $('#i-kpis').innerHTML = [
     ['Grabaciones', fmt0.format(lista.length)],
     ['Trabajadores', fmt0.format(new Set(lista.map((i) => i.cuerpo || cuerpoDe(i.rut))).size)],
-    ['Empleadores', fmt0.format(new Set(lista.map((i) => i.empleador)).size)],
+    ['Contratistas', fmt0.format(new Set(lista.map((i) => i.empleador)).size)],
     ['Sin registros de cosecha', fmt0.format(sinCosecha)],
     ['Nombre distinto al de cosechas', fmt0.format(distintos)],
   ].map(([t, v]) => `<div class="kpi"><span>${t}</span><b>${v}</b></div>`).join('');
@@ -688,11 +733,11 @@ function renderIngresos() {
     d.total++;
     d.emp.set(i.empleador, (d.emp.get(i.empleador) || 0) + 1);
   }
-  $('#i-dias').innerHTML = porDia.size ? `<table class="partes-tabla"><thead><tr><th>Fecha</th><th class="num">Grabaciones</th><th>Por empleador</th></tr></thead><tbody>${
+  $('#i-dias').innerHTML = porDia.size ? `<table class="partes-tabla"><thead><tr><th>Fecha</th><th class="num">Grabaciones</th><th>Por contratista</th></tr></thead><tbody>${
     [...porDia].map(([f, d]) => `<tr><td>${fmtFecha(f)} ${diaSemana(f)}</td><td class="num">${fmt0.format(d.total)}</td>
       <td class="envolver">${[...d.emp].sort((a, b) => b[1] - a[1]).map(([e, n]) => `${esc(e)} (${n})`).join(', ')}</td></tr>`).join('')}</tbody></table>` : '';
 
-  $('#i-tabla').innerHTML = `<thead><tr><th>Fecha</th><th>Hora</th><th>RUT</th><th>Nombre grabado</th><th>Empleador</th><th>En cosechas</th><th class="num">Días cosecha</th><th>Pulsera</th></tr></thead>
+  $('#i-tabla').innerHTML = `<thead><tr><th>Fecha</th><th>Hora</th><th>RUT</th><th>Nombre grabado</th><th>Contratista</th><th>En cosechas</th><th class="num">Días cosecha</th><th>Pulsera</th></tr></thead>
     <tbody>${ingresosVisibles.map(({ i, t }, n) => {
       const enCosecha = t && !t.sinCosecha;
       const distinto = enCosecha && normalizar(i.nombre) !== normalizar(t.nombre);
@@ -713,12 +758,12 @@ $('#i-tabla').addEventListener('keydown', (e) => {
 });
 
 $('#i-exportar').addEventListener('click', async () => {
-  const cab = ['Fecha', 'Hora', 'RUT', 'Nombre grabado', 'Empleador', 'Nombre en cosechas', 'Días cosecha', 'Pulsera', 'Antes tenía', 'Usuario', 'Dispositivo'];
+  const cab = ['Fecha', 'Hora', 'RUT', 'Nombre grabado', 'Contratista', 'Nombre en cosechas', 'Días cosecha', 'Pulsera', 'Antes tenía', 'Usuario', 'Dispositivo'];
   const datos = [
     X.titulo(`Registros de ingreso (pulseras) — Fundo ${FUNDO.nombre}`, cab.length),
     ...X.bloque([
       ['Rango', `${fmtFecha($('#i-desde').value)} a ${fmtFecha($('#i-hasta').value)}`],
-      ['Empleador', $('#i-empleador').value || 'Todos'],
+      ['Contratista', $('#i-empleador').value || 'Todos'],
       ['Grabaciones', ingresosVisibles.length],
     ], [1, 3]),
     X.filaVacia(),

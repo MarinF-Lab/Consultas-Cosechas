@@ -161,8 +161,8 @@ export async function leerDias(desde, hasta, cultivo = CULTIVO) {
 
 /**
  * Datos del dashboard: metadatos + estadísticas de los días en el rango.
- * Si un día se cargó con una versión anterior (sin stats), se calculan desde
- * el detalle y se guardan para la próxima vez.
+ * Si un día se cargó con una versión anterior (sin stats o sin el resumen por
+ * cuartel), se calculan desde el detalle y se guardan para la próxima vez.
  */
 export async function leerStats(desde, hasta) {
   const filtros = [];
@@ -170,7 +170,7 @@ export async function leerStats(desde, hasta) {
   if (hasta) filtros.push(where('fecha', '<=', hasta));
   const snap = await getDocs(query(collection(db, col('cargas')), ...filtros));
   const dias = snap.docs.map((d) => d.data());
-  for (const d of dias.filter((x) => !x.stats)) {
+  for (const d of dias.filter((x) => !x.stats?.cuar)) {
     d.stats = calcularStats(await leerDetalle(d.fecha));
     await setDoc(doc(db, col('cargas'), d.fecha), { stats: d.stats }, { merge: true });
   }

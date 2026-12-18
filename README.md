@@ -12,11 +12,15 @@ Publicada en: **https://consultas-cosechas.web.app**
   RUT, nombre, contratistas, cultivo y ficha detallada por contratista y día, con entregas y Excel.
   Los valores en pesos van ocultos por defecto. En Chrome para Android aparece **Escanear pulsera**:
   lee el RUT escrito en la pulsera NFC y abre la ficha, o avisa si ese RUT no está registrado.
+  Incluye a los mal ingresados en la planilla (sin nombre, sin RUT o sin contratista), con la columna
+  **Revisar** y el filtro Estado. Desde la fecha en que se graba su pulsera, el contratista de un
+  trabajador es el elegido en la app (se muestra también el de la planilla); los días anteriores
+  quedan con el de la planilla. Esto aplica solo en Trabajadores.
   Muestra qué trabajadores tienen pulsera, y la pestaña **Registros de ingreso** lista cada grabación hecha
-  con la app Enrolamiento (fecha, hora, empleador, nombre grabado), con resumen por día y Excel.
+  con la app Enrolamiento (fecha, hora, contratista, nombre grabado), con resumen por día y Excel.
 
 ## App Enrolamiento (Android)
-Código en `enrolamiento/` (Kotlin). Graba el RUT (`12345678-5`) en las pulseras NFC: se fija el empleador,
+Código en `enrolamiento/` (Kotlin). Graba el RUT (`12345678-5`) en las pulseras NFC: se fija el contratista (empleador),
 se escribe el RUT (el nombre se sugiere desde las cosechas y se puede corregir) y al acercar la pulsera se
 graba, se verifica y se guarda en la colección `enrolamientos` de Firestore. También lee pulseras.
 El APK compilado está en `enrolamiento/apk/enrolamiento.apk` (el plan gratuito de Firebase Hosting no permite
@@ -39,6 +43,9 @@ Las dos apps comparten el mismo código (`app.html` + `src/`); el cultivo se tom
 Indicadores con comparación contra el periodo anterior, cosecha por día y variedad, reparto por
 variedad, contratistas, top 15 trabajadores, ritmo por hora y calendario. Clic en la dona, en un
 contratista o en un día para filtrar. Lee solo los `stats` livianos de cada día.
+La tarjeta **Variedades por cuartel** muestra, para un día (◀ ▶ o clic en el gráfico por día) o todo el
+rango, lo cosechado por cuartel y variedad. Usa `stats.cuar` de cada día en `cargas`; los días cargados
+antes se completan automáticamente la primera vez que se abre el dashboard.
 
 ## Regla de pago
 - Cada variedad tiene tres tarifas (por tote o por kilo): **normal**, **horario** (desde una hora

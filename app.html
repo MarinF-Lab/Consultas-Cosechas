@@ -40,12 +40,22 @@
         <p id="d-estado" class="aviso"></p>
         <div id="d-kpis" class="d-hero"></div>
         <div class="d-grid">
-          <article class="d-card"><h3><span data-medida>Totes</span> por día y variedad</h3><div id="g-dias" class="g"></div></article>
+          <article class="d-card"><h3><span data-medida>Totes</span> por día y variedad <small>clic en un día para ver sus cuarteles</small></h3><div id="g-dias" class="g"></div></article>
           <article class="d-card"><h3>Reparto por variedad <small>clic para filtrar</small></h3><div id="g-variedad" class="g"></div></article>
           <article class="d-card"><h3><span data-medida>Totes</span> por contratista <small>clic para filtrar</small></h3><div id="g-contratista" class="g g-alto"></div></article>
           <article class="d-card"><h3>Top 15 trabajadores <small>clic para ver su ficha</small></h3><div id="g-top" class="g g-alto"></div></article>
           <article class="d-card"><h3>Ritmo de cosecha por hora</h3><div id="g-hora" class="g"></div></article>
-          <article class="d-card"><h3>Calendario <small>clic en un día para verlo solo</small></h3><div id="g-calendario" class="g"></div></article>
+          <article class="d-card ancho" id="c-cuarteles">
+            <h3>Variedades por cuartel <small>clic en un día del primer gráfico para verlo aquí</small></h3>
+            <div class="cu-controles">
+              <button type="button" id="cu-ant" class="secundario" aria-label="Día anterior">◀</button>
+              <select id="cu-dia" aria-label="Día"></select>
+              <button type="button" id="cu-sig" class="secundario" aria-label="Día siguiente">▶</button>
+              <span id="cu-total" class="aviso"></span>
+            </div>
+            <div id="g-cuarteles" class="g"></div>
+            <div class="tabla-caja cu-tabla"><table id="cu-tabla"></table></div>
+          </article>
         </div>
       </section>
 
