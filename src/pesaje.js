@@ -48,6 +48,7 @@ export const aRegistros = (lote) => (lote.filas || []).map((x) => ({
   letra: x.l ?? null,
   tara: x.t ?? null,
   grupo: x.g ?? null,
+  origen: 'pesaje',
 }));
 
 /** Anota los lotes como importados (con su ts, para detectar si el celular los vuelve a subir). */

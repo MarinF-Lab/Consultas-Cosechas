@@ -9,6 +9,7 @@ import { calcularRango } from './rangos.js';
 import * as X from './excel.js';
 import { iniciarFicha, abrirFicha, olvidarDetalles } from './ficha.js';
 import { leerLotes, aRegistros, marcarImportados } from './pesaje.js';
+import { iniciarRevision, abrirRevision } from './revision.js';
 
 const $ = (sel) => document.querySelector(sel);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -47,6 +48,15 @@ let ultimoResultado = null; // { filas, variedades, desde, hasta, porDia, diasCa
 let filasVisibles = [];     // filas de la tabla de pago, en el orden mostrado
 
 iniciarFicha({ config: () => config });
+iniciarRevision({ alCambiarDia: () => { olvidarDetalles(); refrescarTodo(); } });
+
+/** Origen de los registros de un día: sga, pesaje o ambos (días antiguos: según sus archivos). */
+function origenDia(d) {
+  const o = d.origenes;
+  if (o) return o.sga && o.pesaje ? 'ambos' : o.pesaje ? 'pesaje' : 'sga';
+  return (d.archivos || []).some((a) => /^Pesaje /.test(a)) ? 'pesaje' : 'sga';
+}
+const diasConAmbos = (dias) => dias.filter((d) => origenDia(d) === 'ambos').map((d) => d.fecha);
 
 // ---------- Sesión ----------
 // El inicio de sesión está en la página principal; sin sesión se vuelve allí.
@@ -131,7 +141,7 @@ async function consultar() {
       ? dias.flatMap((d) => calcularPagoDia(d.resumen, d.fecha, config))
       : consolidarPeriodo(dias, config);
     const variedades = [...new Set(filas.flatMap((f) => Object.keys(f.totes)))].sort();
-    ultimoResultado = { filas, variedades, desde, hasta, porDia, diasCargados: dias.map((d) => d.fecha) };
+    ultimoResultado = { filas, variedades, desde, hasta, porDia, diasCargados: dias.map((d) => d.fecha), ambos: diasConAmbos(dias) };
 
     const sel = $('#f-contratista');
     const actual = sel.value;
@@ -192,6 +202,7 @@ function renderPago() {
   ].map(([t, v]) => `<div class="kpi"><span>${t}</span><b>${v}</b></div>`).join('');
 
   const avisos = [];
+  if (ultimoResultado.ambos?.length) avisos.push(`⚠ Días con SGA y Pesaje (pueden estar duplicados): ${ultimoResultado.ambos.map(fmtFecha).join(', ')}. Revísalos en "Cargar archivo".`);
   if (!diasCargados.length) avisos.push(`No hay días cargados entre ${fmtFecha(desde)} y ${fmtFecha(hasta)}.`);
   const sinTarifa = [...new Set(filas.flatMap((f) => f.sinTarifa))];
   if (sinTarifa.length) avisos.push(`⚠ Variedades sin tarifa configurada: ${sinTarifa.join(', ')} (tarifa $0). Complétalas en Configuración.`);
@@ -390,19 +401,38 @@ function registrarVariedades(registros) {
   return cambio;
 }
 
+const ETIQUETA_ORIGEN = {
+  sga: '<span class="etiqueta sga">SGA</span>',
+  pesaje: '<span class="etiqueta pesaje">Pesaje</span>',
+  ambos: '<span class="etiqueta alerta">SGA + Pesaje</span>',
+};
+const fmtKgC = new Intl.NumberFormat('es-CL', { maximumFractionDigits: 2 });
+
+function detalleOrigen(c) {
+  if (origenDia(c) !== 'ambos') return '';
+  const t = (x) => `${fmtN.format(x.registros)} reg · ${fmtKgC.format(x.kg)} kg`;
+  return `<div class="aviso">SGA ${t(c.origenes.sga)}<br>Pesaje ${t(c.origenes.pesaje)}</div>`;
+}
+
 async function renderCargas() {
   const cargas = await listarCargas();
   $('#tabla-cargas').innerHTML = `<thead><tr><th><input type="checkbox" id="sel-todos" title="Seleccionar todos" /></th>
-    <th>Fecha</th><th class="num">Registros</th>${U.envase ? `<th class="num">Kilos</th><th class="num">${U.envase.nombre}</th>` : '<th class="num">Totes</th>'}
-    <th class="num">Trabajadores</th><th>Archivos</th><th>Última carga</th></tr></thead><tbody>${
-    cargas.map((c) => `<tr><td><input type="checkbox" class="sel-dia" value="${esc(c.fecha)}" /></td>
+    <th>Fecha</th><th>Origen</th><th class="num">Registros</th>${U.envase ? `<th class="num">Kilos</th><th class="num">${U.envase.nombre}</th>` : '<th class="num">Totes</th>'}
+    <th class="num">Trabajadores</th><th>Archivos</th><th>Última carga</th><th></th></tr></thead><tbody>${
+    cargas.map((c) => `<tr class="${origenDia(c) === 'ambos' ? 'fila-ambos' : ''}"><td><input type="checkbox" class="sel-dia" value="${esc(c.fecha)}" /></td>
       <td>${fmtFecha(c.fecha)} ${diaSemana(c.fecha)}${esFestivoUI(c.fecha) ? ' <span class="etiqueta festivo">festivo</span>' : ''}</td>
+      <td>${ETIQUETA_ORIGEN[origenDia(c)]}${detalleOrigen(c)}</td>
       <td class="num">${fmtN.format(c.registros)}</td>
       ${U.envase ? `<td class="num">${fmtN.format(c.kg || 0)}</td>` : ''}<td class="num">${fmtN.format(c.totes || 0)}</td><td class="num">${c.trabajadores}</td>
-      <td>${c.archivos.map(esc).join('<br>')}</td><td>${c.cargadoEn?.toDate?.().toLocaleString('es-CL') || ''}</td></tr>`).join('')
-    || `<tr><td colspan="${U.envase ? 8 : 7}">Sin cargas.</td></tr>`}</tbody>`;
+      <td>${c.archivos.map(esc).join('<br>')}</td><td>${c.cargadoEn?.toDate?.().toLocaleString('es-CL') || ''}</td>
+      <td><button type="button" class="${origenDia(c) === 'ambos' ? '' : 'secundario'}" data-revisar="${esc(c.fecha)}">Revisar</button></td></tr>`).join('')
+    || `<tr><td colspan="${U.envase ? 10 : 9}">Sin cargas.</td></tr>`}</tbody>`;
   actualizarSeleccion();
 }
+$('#tabla-cargas').addEventListener('click', (e) => {
+  const f = e.target.closest('[data-revisar]')?.dataset.revisar;
+  if (f) abrirRevision(f);
+});
 
 function seleccionadas() {
   return [...document.querySelectorAll('.sel-dia:checked')].map((c) => c.value);
@@ -577,7 +607,9 @@ $('#btn-pesaje-lista').addEventListener('click', renderPesaje);
 $('#tabla-pesaje').addEventListener('click', (e) => {
   const id = e.target.closest('[data-reimportar]')?.dataset.reimportar;
   const lote = lotesPesaje.find((l) => l.id === id);
-  if (lote) importarManual([lote]);
+  if (!lote) return;
+  if (lote.estado === 'importado' && !confirm(`Este lote ya se importó. Si en el ${fmtFecha(lote.fecha)} se dejó solo el SGA o se quitaron registros, volverán a entrar. ¿Reimportar?`)) return;
+  importarManual([lote]);
 });
 
 // ---------- Configuración ----------

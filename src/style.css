@@ -287,3 +287,29 @@ table.entregas td, table.entregas th { padding: .3rem .6rem; }
 }
 button.enlace { background: none; border: 0; padding: 0 0 0 .5rem; color: inherit; text-decoration: underline; cursor: pointer; font: inherit; }
 #tabla-pesaje td .aviso { font-size: .75rem; }
+.etiqueta.sga { background: #eef2f6; color: #3d434b; }
+.etiqueta.pesaje { background: #e6f0ff; color: #1d4ed8; }
+#tabla-cargas tr.fila-ambos td { background: #fffbeb; }
+
+/* ---------- Revisión SGA / Pesaje ---------- */
+dialog#revision {
+  width: min(1200px, 96vw); max-height: 92vh; padding: 0; border: 0; border-radius: 16px;
+  box-shadow: 0 30px 80px -20px rgba(31,35,40,.45); background: var(--gris); color: var(--texto);
+}
+dialog#revision::backdrop { background: rgba(31,35,40,.45); }
+.rev-acciones { margin-bottom: .4rem; }
+.rev-acciones .espacio { flex: 1; }
+#revision .tabla-caja { max-height: none; }
+#rev-tabla th.rev-grupo { text-align: center; border-bottom: 1px solid var(--borde); }
+#rev-tabla tr.rev-trab { cursor: pointer; }
+#rev-tabla tr.rev-trab:hover td, #rev-tabla tr.rev-trab.abierto td { background: var(--rojo-claro); }
+#rev-tabla tr.rev-trab.editado td:first-child { box-shadow: inset 3px 0 0 #d97706; }
+#rev-tabla tfoot td { font-weight: 600; }
+.rev-dif { color: #b54708; font-weight: 600; }
+.rev-igual { color: #1a7f37; }
+.rev-registros input[type=number] { width: 6.5rem; text-align: right; }
+.rev-registros tr.quitado td { text-decoration: line-through; opacity: .55; }
+.rev-registros tr.cambiado td { background: #fffbeb; }
+.rev-check { display: inline-flex; gap: .3rem; align-items: center; white-space: nowrap; }
+.rev-hist { margin: 0; padding-left: 1.1rem; }
+.rev-hist li { margin: .3rem 0; }

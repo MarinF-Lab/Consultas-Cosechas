@@ -184,6 +184,31 @@
     </div>
   </dialog>
 
+  <!-- Revisión de un día con SGA y Pesaje -->
+  <dialog id="revision" aria-labelledby="rev-titulo">
+    <div class="ficha-caja">
+      <header class="ficha-cab">
+        <div>
+          <h2 id="rev-titulo"></h2>
+          <p id="rev-sub" class="aviso"></p>
+        </div>
+        <button type="button" id="rev-cerrar" class="cerrar" aria-label="Cerrar">✕</button>
+      </header>
+      <div class="acciones rev-acciones">
+        <button type="button" id="rev-solo-sga" class="secundario">Dejar solo SGA</button>
+        <button type="button" id="rev-solo-pesaje" class="secundario">Dejar solo Pesaje</button>
+        <span class="espacio"></span>
+        <button type="button" id="rev-descartar" class="secundario" hidden>Descartar</button>
+        <button type="button" id="rev-guardar" disabled>Guardar cambios</button>
+      </div>
+      <p id="rev-estado" class="aviso"></p>
+      <p class="aviso">Toca un trabajador para ver sus registros: puedes corregir cantidad y kilos o quitar registros. Primero aparecen los que no cuadran.</p>
+      <div class="tabla-caja"><table id="rev-tabla"></table></div>
+      <h3>Historial del día</h3>
+      <div id="rev-historial"></div>
+    </div>
+  </dialog>
+
   <script type="module" src="/src/main.js"></script>
 </body>
 </html>

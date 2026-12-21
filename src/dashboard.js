@@ -182,7 +182,9 @@ async function recargar() {
   if (todos) temporada = todos.map((d) => d.fecha);
   dias = actual;
   diasPrevios = previo;
-  $('#d-estado').textContent = dias.length ? '' : 'No hay días cargados en este rango.';
+  const ambos = dias.filter((d) => d.origenes?.sga && d.origenes?.pesaje).map((d) => d.fecha.split('-').reverse().join('-'));
+  $('#d-estado').textContent = !dias.length ? 'No hay días cargados en este rango.'
+    : ambos.length ? `⚠ Días con SGA y Pesaje (pueden estar duplicados): ${ambos.join(', ')}. Revísalos en "Cargar archivo".` : '';
   llenarSelect('#d-contratista', [...new Set(dias.flatMap((d) => d.stats.cubo.map((x) => x.c)))].sort(), filtro.contratista, 'contratista');
   llenarSelect('#d-variedad', todasVariedades(), filtro.variedad, 'variedad');
   render();

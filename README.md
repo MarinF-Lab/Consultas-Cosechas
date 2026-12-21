@@ -53,7 +53,15 @@ La app Pesaje sube un documento por lote a `pesajes_lotes` (fundo, producto, fec
 - En **Cargar archivo → App Pesaje** está la lista de lotes con su estado (Pendiente, Cambiado, Importado), el botón **Importar desde Pesaje** y **Reimportar** por lote.
 - Lo importado se anota en `config/pesaje` (con prefijo del cultivo): borrar un día no vuelve a importar sus lotes solo; para eso está Reimportar.
 - La ficha muestra Cuadrilla y Tara en las entregas que vienen de Pesaje. El cálculo de pago no cambia.
-- Los números de registro de Pesaje (`dispositivo-n`) no coinciden con los del SGA: si se cargan ambos para el mismo día, se suman.
+- Los números de registro de Pesaje (`dispositivo-n`) no coinciden con los del SGA: si se cargan ambos para el mismo día, se suman. Cada registro guarda su origen (`o: 'pesaje'`; sin marca = SGA) y cada día sus totales por origen (`origenes`).
+
+### Revisar días con SGA y Pesaje
+
+- En **Días cargados** la columna Origen indica SGA, Pesaje o **SGA + Pesaje** (fila en amarillo, con registros y kilos de cada uno). Pago y Dashboard avisan si el rango incluye días con ambas fuentes.
+- **Revisar** abre la comparación por trabajador (registros, cantidad y kilos de cada fuente y la diferencia; primero los que no cuadran). Al desplegar un trabajador se puede corregir cantidad y kilos de cada registro o quitarlo, y luego **Guardar cambios**.
+- **Dejar solo SGA** / **Dejar solo Pesaje** quita los registros de la otra fuente ese día.
+- Cada cambio se anota en `revisiones/{id}` (con las versiones previas en `filas/{000}`) y se puede **Deshacer** desde el historial del día.
+- Reimportar un lote ya importado pide confirmación, porque devolvería registros quitados.
 
 ## Dashboard
 Indicadores con comparación contra el periodo anterior, cosecha por día y variedad, reparto por
