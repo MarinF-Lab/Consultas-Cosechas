@@ -1,5 +1,5 @@
 import { alCambiarSesion } from './sesion.js';
-import { CULTIVO, FUNDO, rutaDe, redondear } from './cultivo.js';
+import { CULTIVO, CULTIVOS, FUNDO, rutaDe, redondear } from './cultivo.js';
 import { parsearArchivoSGA } from './parser.js';
 import { agruparPorFecha, calcularPagoDia, consolidarPeriodo, esFestivo, cambiosEnRango, SIN_ASIGNAR, TODAS } from './calculo.js';
 import {
@@ -319,7 +319,6 @@ $('#btn-exportar').addEventListener('click', async () => {
 
 // ---------- Carga de archivos ----------
 const sinTildes = (t) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
-const OTRO_CULTIVO = { cerezas: /^ar[aá]ndan/i, arandanos: /^cerez/i };
 
 /** El SGA pone el fundo (F-Copihue) y el cultivo en el nombre del archivo. */
 function validarNombreArchivo(nombre) {
@@ -328,13 +327,14 @@ function validarNombreArchivo(nombre) {
   if (fundo && fundo !== FUNDO.id) {
     throw new Error(`el archivo es del fundo ${fundo.charAt(0).toUpperCase() + fundo.slice(1)} y estás en el Fundo ${FUNDO.nombre}. No se cargó.`);
   }
-  const otro = U.id === 'cerezas' ? /produccion arandanos/ : /produccion cerezas/;
-  if (otro.test(n)) throw new Error(`el archivo no es de ${U.nombre} (revisa el nombre). No se cargó.`);
+  const enNombre = /produccion ([a-z]+)/.exec(n)?.[1] || '';
+  const otro = enNombre && !enNombre.startsWith(U.archivo) && Object.values(CULTIVOS).some((c) => enNombre.startsWith(c.archivo));
+  if (otro) throw new Error(`el archivo no es de ${U.nombre} (revisa el nombre). No se cargó.`);
 }
 
 /** Rechaza archivos cuyo Proyecto es de otro cultivo (p. ej. cerezas en Arándanos). */
 function validarCultivo(registros) {
-  const ajenos = registros.filter((r) => OTRO_CULTIVO[U.id].test(r.proyecto || '')).length;
+  const ajenos = registros.filter((r) => r.proyecto && !U.proyecto.test(r.proyecto)).length;
   if (ajenos > registros.length / 2) {
     throw new Error(`los registros son de otro cultivo (Proyecto "${registros[0].proyecto}") y estás en ${U.nombre}. No se cargó.`);
   }
@@ -356,7 +356,7 @@ async function procesarArchivos(archivos) {
     const t0 = performance.now();
     try {
       validarNombreArchivo(archivo.name);
-      const { registros, errores } = parsearArchivoSGA(await archivo.text());
+      const { registros, errores } = parsearArchivoSGA(await archivo.text(), { kgBin: U.kgBin, cuadrillas: U.cuadrillas });
       validarCultivo(registros);
       if (!registros.length) throw new Error('No se encontraron registros.');
       const porFecha = agruparPorFecha(registros);
@@ -417,7 +417,7 @@ function detalleOrigen(c) {
 async function renderCargas() {
   const cargas = await listarCargas();
   $('#tabla-cargas').innerHTML = `<thead><tr><th><input type="checkbox" id="sel-todos" title="Seleccionar todos" /></th>
-    <th>Fecha</th><th>Origen</th><th class="num">Registros</th>${U.envase ? `<th class="num">Kilos</th><th class="num">${U.envase.nombre}</th>` : '<th class="num">Totes</th>'}
+    <th>Fecha</th><th>Origen</th><th class="num">Registros</th>${U.envase ? `<th class="num">Kilos</th><th class="num">${U.envase.nombre}</th>` : `<th class="num">${U.nombreCant}</th>`}
     <th class="num">Trabajadores</th><th>Archivos</th><th>Última carga</th><th></th></tr></thead><tbody>${
     cargas.map((c) => `<tr class="${origenDia(c) === 'ambos' ? 'fila-ambos' : ''}"><td><input type="checkbox" class="sel-dia" value="${esc(c.fecha)}" /></td>
       <td>${fmtFecha(c.fecha)} ${diaSemana(c.fecha)}${esFestivoUI(c.fecha) ? ' <span class="etiqueta festivo">festivo</span>' : ''}</td>

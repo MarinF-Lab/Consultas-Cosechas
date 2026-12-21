@@ -10,7 +10,7 @@
 import { collection, query, where, getDocs, doc, getDoc, setDoc, onSnapshot } from 'firebase/firestore';
 import { db } from './firebase.js';
 import { col, CULTIVO, FUNDO } from './cultivo.js';
-import { variedadDesdeProyecto } from './parser.js';
+import { variedadDesdeProyecto, parteDeBin } from './parser.js';
 
 export const COLECCION = 'pesajes_lotes';
 const refRegistro = () => doc(db, col('config'), 'pesaje');
@@ -35,6 +35,8 @@ export async function leerLotes() {
 }
 
 /** Filas de un lote → registros con la misma forma que los del SGA. */
+// En bins (manzanas, uvas) la parte del trabajador se toma del peso, igual que en el SGA.
+const cantidadDe = (x) => (CULTIVO.kgBin && Number(x.w) > 0 ? parteDeBin(Number(x.w), CULTIVO.kgBin) : Number(x.q) || 0);
 export const aRegistros = (lote) => (lote.filas || []).map((x) => ({
   id: x.i,
   fecha: lote.fecha,
@@ -46,7 +48,7 @@ export const aRegistros = (lote) => (lote.filas || []).map((x) => ({
   cosechero: x.n || '',
   digitador: x.d || '',
   formato: x.f || '',
-  cantidad: Number(x.q) || 0,
+  cantidad: cantidadDe(x),
   pesoNeto: Number(x.w) || 0,
   empleador: x.e || '',
   letra: x.l ?? null,

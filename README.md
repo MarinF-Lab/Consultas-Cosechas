@@ -1,13 +1,17 @@
 # Consultas Cosechas
 
 App web para cargar los archivos diarios de producción del SGA y calcular el **pago por trabajador**
-de **cerezas** y **arándanos** de los fundos **Copihue** y **Papelucho** (El Álamo).
+de **cerezas** y **arándanos** (y borradores de **manzanas** y **uvas**) de los fundos **Copihue** y **Papelucho** (El Álamo).
 
 Publicada en: **https://consultas-cosechas.web.app**
 
 - `/` — inicio de sesión y acceso a cada fundo y cultivo (último día cargado y total de la temporada).
 - `/{fundo}/cerezas` — app de cerezas (pago por **tote**). `fundo` = `copihue` o `papelucho`.
 - `/{fundo}/arandanos` — app de arándanos (pago por **kilo**; muestra también bandejas).
+- `/copihue/manzanas` y `/copihue/uvas` — **borrador**, solo Copihue: pago por **bin** según variedad.
+  El SGA trae una fila por trabajador con su parte del bin (Peso Neto = parte × 370 kg); la parte se
+  calcula como Peso Neto ÷ 370 ajustada a una fracción exacta (`parteDeBin`), así 1/3 de bin a $10.000
+  paga $3.333,33. La ficha muestra la cuadrilla (columna C#). Trabajadores aún no incluye estos cultivos.
 - `/copihue/trabajadores` — todos los trabajadores registrados en Copihue (cerezas y arándanos):
   RUT, nombre, contratistas, cultivo y ficha detallada por contratista y día, con entregas y Excel.
   Los valores en pesos van ocultos por defecto. En Chrome para Android aparece **Escanear pulsera**:
@@ -67,14 +71,13 @@ La app Pesaje sube un documento por lote a `pesajes_lotes` (fundo, producto, fec
 Indicadores con comparación contra el periodo anterior, cosecha por día y variedad, reparto por
 variedad, contratistas, top 15 trabajadores, ritmo por hora y calendario. Clic en la dona, en un
 contratista o en un día para filtrar. Lee solo los `stats` livianos de cada día.
-Orden por defecto: totes por día y reparto por variedad; variedades por cuartel a lo ancho; totes por
-contratista, top 15 y ritmo por hora. **Editar distribución** permite mover cada gráfico (⠿), cambiar su
-ancho y alto (esquina o botones) y **Restablecer**; se guarda en el navegador por fundo y cultivo
-(`src/distribucion.js`).
+Diseño en grilla libre de 48 columnas (`src/distribucion.js`). **Editar distribución**: arrastrar cada
+tarjeta (⠿) a un espacio libre o sobre otra para intercambiarlas, cambiar tamaño con la esquina o con los
+botones Ancho / Alto / Mover, **Restablecer** y **Copiar distribución** (JSON). Se guarda en el navegador por
+fundo y cultivo. En celular se muestra en una columna.
 
-La tarjeta **Variedades por cuartel** sigue los filtros generales (fechas, contratista, variedad): con un
-solo día (p. ej. **Último día**) muestra barras horizontales de mayor a menor con totes, kilos y % del día;
-con varios días, barras por cuartel y variedad. El detalle (totes y kilos por variedad) va en el tooltip. Usa `stats.cuar` de cada día en `cargas`; los días cargados
+La tarjeta **Variedades por cuartel** es una tabla ordenable (cuartel, cada variedad, total) con % del cuartel
+y del total, y sigue los filtros generales. Usa `stats.cuar` de cada día en `cargas`; los días cargados
 antes se completan automáticamente la primera vez que se abre el dashboard.
 
 ## Regla de pago

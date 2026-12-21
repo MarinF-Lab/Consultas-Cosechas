@@ -4,6 +4,9 @@
 // "Unidad de pago" es lo que se multiplica por la tarifa:
 //   cerezas   → totes (columna Cantidad)
 //   arándanos → kilos (columna Peso Neto)
+//   manzanas, uvas → bins (borrador, solo Copihue). Cada registro del SGA es la parte
+//     de un trabajador en la entrega de su cuadrilla (C#): bins ÷ integrantes. Como la
+//     Cantidad viene redondeada (0,33), la parte se toma de Peso Neto ÷ kilos por bin.
 
 export const CULTIVOS = {
   cerezas: {
@@ -20,6 +23,9 @@ export const CULTIVOS = {
     decimales: 0,
     stat: 't',                // medida principal del dashboard (t = cantidad, kg = peso)
     envase: null,             // segunda medida mostrada (null = no aplica)
+    nombreCant: 'Totes', singularCant: 'tote',  // columna Cantidad
+    proyecto: /^cerez/i,      // texto del Proyecto en el SGA
+    archivo: 'cereza',        // "Producción Cerezas" en el nombre del archivo
     colores: {
       principal: '#9b1b30', claro: '#f8e8eb',
       rampa: ['#fde8ec', '#f9c0cc', '#f28aa0', '#e05273', '#c2264d', '#9b1b30', '#6e1222'],
@@ -42,6 +48,9 @@ export const CULTIVOS = {
     decimales: 2,
     stat: 'kg',
     envase: { campo: 't', nombre: 'Bandejas', singular: 'bandeja' },
+    nombreCant: 'Bandejas', singularCant: 'bandeja',
+    proyecto: /^ar[aá]ndan/i,
+    archivo: 'arandano',
     colores: {
       principal: '#3b3f9e', claro: '#ecedfb',
       rampa: ['#eceefc', '#c9cdf5', '#a0a5ec', '#7479dc', '#5054c2', '#3b3f9e', '#272a6e'],
@@ -50,7 +59,72 @@ export const CULTIVOS = {
       festivo: '#5054c2',
     },
   },
+  manzanas: {
+    id: 'manzanas',
+    nombre: 'Manzanas',
+    titulo: 'Consultas Manzanas',
+    prefijo: 'manzanas_',
+    campoPago: 'cantidad',
+    unidad: 'bins',
+    unidadCorta: 'B.',
+    colVar: 'Bins',
+    colTotal: 'Bins',
+    unidadTarifa: 'por bin',
+    decimales: 2,
+    precision: 6,             // los cálculos guardan 6 decimales (partes de bin: 1/3, 1/7…)
+    decimalesDash: 1,
+    stat: 't',
+    envase: null,
+    nombreCant: 'Bins', singularCant: 'bin',
+    kgBin: 370,               // Peso Neto de un bin completo (formato "BINS JUGO 370")
+    cuadrillas: true,         // la columna C# es el número de cuadrilla
+    borrador: true,
+    fundos: ['copihue'],
+    proyecto: /^manzan/i,
+    archivo: 'manzana',
+    colores: {
+      principal: '#2e7d32', claro: '#e8f5e9',
+      rampa: ['#e8f5e9', '#c8e6c9', '#a5d6a7', '#66bb6a', '#43a047', '#2e7d32', '#1b5e20'],
+      hero: ['#1b5e20', '#2e7d32', '#43a047'],
+      sombra: 'rgba(27, 94, 32, .55)',
+      festivo: '#43a047',
+    },
+  },
+  uvas: {
+    id: 'uvas',
+    nombre: 'Uvas',
+    titulo: 'Consultas Uvas',
+    prefijo: 'uvas_',
+    campoPago: 'cantidad',
+    unidad: 'bins',
+    unidadCorta: 'B.',
+    colVar: 'Bins',
+    colTotal: 'Bins',
+    unidadTarifa: 'por bin',
+    decimales: 2,
+    precision: 6,
+    decimalesDash: 1,
+    stat: 't',
+    envase: null,
+    nombreCant: 'Bins', singularCant: 'bin',
+    kgBin: 370,
+    cuadrillas: true,
+    borrador: true,
+    fundos: ['copihue'],
+    proyecto: /^(vid|uva)/i,
+    archivo: 'uva',
+    colores: {
+      principal: '#6a2c70', claro: '#f4e9f5',
+      rampa: ['#f4e9f5', '#e2c6e5', '#c99bce', '#a8679f', '#8a4590', '#6a2c70', '#4a1d4f'],
+      hero: ['#4a1d4f', '#6a2c70', '#8a4590'],
+      sombra: 'rgba(74, 29, 79, .55)',
+      festivo: '#8a4590',
+    },
+  },
 };
+
+/** Cultivos que se muestran en un fundo (los borradores solo donde se indica). */
+export const cultivosDe = (fundo) => Object.values(CULTIVOS).filter((c) => !c.fundos || c.fundos.includes(fundo.id));
 
 // Fundos de El Álamo. Copihue usa las colecciones originales; Papelucho las
 // mismas con el prefijo "papelucho_", sin compartir ningún dato.
@@ -82,7 +156,7 @@ export const col = (nombre, cultivo = CULTIVO, fundo = FUNDO) => `${fundo.prefij
 
 /** Redondeo para la unidad de pago de un cultivo (kilos con 2 decimales). */
 export const redondearCon = (x, cultivo) => {
-  const f = 10 ** cultivo.decimales;
+  const f = 10 ** (cultivo.precision ?? cultivo.decimales);
   return Math.round(x * f) / f;
 };
 export const redondear = (x) => redondearCon(x, CULTIVO);

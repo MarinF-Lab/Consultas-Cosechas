@@ -10,7 +10,7 @@ const rutasCultivo = {
     server.middlewares.use((req, _res, next) => {
       if (/^\/(copihue|papelucho)\/trabajadores(\/|\?|$)/.test(req.url)) {
         req.url = `/trabajadores.html${req.url.includes('?') ? req.url.slice(req.url.indexOf('?')) : ''}`;
-      } else if (/^\/((copihue|papelucho)\/)?(cerezas|arandanos)(\/|\?|$)/.test(req.url)) {
+      } else if (/^\/((copihue|papelucho)\/)?(cerezas|arandanos|manzanas|uvas)(\/|\?|$)/.test(req.url)) {
         req.url = `/app.html${req.url.includes('?') ? req.url.slice(req.url.indexOf('?')) : ''}`;
       }
       next();

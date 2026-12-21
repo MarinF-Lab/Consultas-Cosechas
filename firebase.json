@@ -46,6 +46,22 @@
           "destination": "/app.html"
         },
         {
+          "source": "/copihue/manzanas",
+          "destination": "/app.html"
+        },
+        {
+          "source": "/copihue/manzanas/**",
+          "destination": "/app.html"
+        },
+        {
+          "source": "/copihue/uvas",
+          "destination": "/app.html"
+        },
+        {
+          "source": "/copihue/uvas/**",
+          "destination": "/app.html"
+        },
+        {
           "source": "**",
           "destination": "/index.html"
         }

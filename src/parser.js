@@ -13,6 +13,7 @@ const COLUMNAS = {
   pesoNeto: 'Peso Neto',
   empleador: 'Empleador',
   cuartel: 'Cuartel',
+  cuadrilla: 'C#',
 };
 
 const normalizar = (s) => (s || '').replace(/\s+/g, ' ').trim();
@@ -27,13 +28,20 @@ function separarFecha(texto) {
 // "Cerezo Kordia 2020" -> "Kordia";  "Arandanos suzi Blue 2021" -> "Suzi Blue"
 export function variedadDesdeProyecto(proyecto) {
   const limpio = normalizar(proyecto)
-    .replace(/^(cerezos?|ar[aá]ndanos?)\s+/i, '')
+    .replace(/^(cerezos?|ar[aá]ndanos?|manzan(os?|as?)|vid(es)?|uvas?)\s+/i, '')
     .replace(/\s+\d{4}$/, '')
     .split(' ')
     .map((p) => p.charAt(0).toUpperCase() + p.slice(1))
     .join(' ');
   return limpio || 'Sin variedad';
 }
+
+/**
+ * Parte de bin de un trabajador a partir del peso (bins de la entrega ÷ integrantes).
+ * Se ajusta a la fracción exacta más cercana con denominador 2520 (divisible por 1 a 10),
+ * así 123,33 kg de un bin de 370 queda en 1/3 exacto y no en 0,3333.
+ */
+export const parteDeBin = (pesoNeto, kgBin) => Math.round((pesoNeto / kgBin) * 2520) / 2520;
 
 const aNumero = (s) => {
   const n = parseFloat(normalizar(s).replace(/\./g, '').replace(',', '.'));
@@ -42,9 +50,10 @@ const aNumero = (s) => {
 
 /**
  * @param {string} html contenido del archivo
+ * @param {{ kgBin?: number, cuadrillas?: boolean }} opciones  bins: parte = Peso Neto ÷ kgBin; C# = cuadrilla
  * @returns {{ registros: object[], errores: string[] }}
  */
-export function parsearArchivoSGA(html) {
+export function parsearArchivoSGA(html, { kgBin = 0, cuadrillas = false } = {}) {
   const doc = new DOMParser().parseFromString(html, 'text/html');
   const tabla = doc.querySelector('table');
   if (!tabla) throw new Error('El archivo no contiene una tabla reconocible.');
@@ -73,6 +82,10 @@ export function parsearArchivoSGA(html) {
       return;
     }
     const proyecto = celda('proyecto');
+    const pesoNeto = aNumero(celda('pesoNeto'));
+    let cantidad = aNumero(celda('cantidad'));
+    if (kgBin && pesoNeto > 0) cantidad = parteDeBin(pesoNeto, kgBin);
+    const extra = cuadrillas && celda('cuadrilla') ? { grupo: celda('cuadrilla') } : {};
     registros.push({
       id: celda('id'),
       fecha: f.fecha,
@@ -84,9 +97,10 @@ export function parsearArchivoSGA(html) {
       cosechero: celda('cosechero'),
       digitador: celda('digitador'),
       formato: celda('formato'),
-      cantidad: aNumero(celda('cantidad')),
-      pesoNeto: aNumero(celda('pesoNeto')),
+      cantidad,
+      pesoNeto,
       empleador: celda('empleador'),
+      ...extra,
     });
   });
 

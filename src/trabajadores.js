@@ -74,7 +74,7 @@ alCambiarSesion(async (usuario) => {
 
 async function cargar() {
   try {
-    fuentes = await Promise.all(Object.values(CULTIVOS).map(async (c) => {
+    fuentes = await Promise.all([CULTIVOS.cerezas, CULTIVOS.arandanos].map(async (c) => {
       const [config, dias] = await Promise.all([leerConfig(c), leerDias('0000-00-00', '9999-99-99', c)]);
       return { c, config, dias };
     }));

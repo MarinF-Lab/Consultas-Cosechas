@@ -11,7 +11,7 @@ const fmtC = new Intl.NumberFormat('es-CL', { maximumFractionDigits: 3 });
 const fmtKg = new Intl.NumberFormat('es-CL', { maximumFractionDigits: 2 });
 const fmtFecha = (iso) => iso.split('-').reverse().join('-');
 const ORIGEN = { sga: 'SGA', pesaje: 'Pesaje' };
-const UNIDAD = U.envase ? U.envase.nombre : 'Totes';
+const UNIDAD = U.nombreCant;
 
 let fecha = null;
 let registros = [];

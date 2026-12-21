@@ -15,6 +15,9 @@
 .cultivo + .cultivo { animation-delay: .08s; }
 .cultivo.cerezas { background: linear-gradient(135deg, #6e1222, #9b1b30 50%, #c2264d); box-shadow: 0 16px 36px -18px rgba(110, 18, 34, .7); }
 .cultivo.arandanos { background: linear-gradient(135deg, #272a6e, #3b3f9e 50%, #5b5fd0); box-shadow: 0 16px 36px -18px rgba(39, 42, 110, .7); }
+.cultivo.manzanas { background: linear-gradient(135deg, #1b5e20, #2e7d32 50%, #43a047); box-shadow: 0 16px 36px -18px rgba(27, 94, 32, .7); }
+.cultivo.uvas { background: linear-gradient(135deg, #4a1d4f, #6a2c70 50%, #8a4590); box-shadow: 0 16px 36px -18px rgba(74, 29, 79, .7); }
+.cultivo .borrador { font-size: .75rem; font-weight: 600; vertical-align: middle; padding: .15rem .55rem; border-radius: 999px; background: rgba(255,255,255,.22); letter-spacing: .02em; }
 .cultivo:hover, .cultivo:focus-visible { transform: translateY(-4px); }
 .cultivo:focus-visible { outline: 3px solid #fff; outline-offset: -6px; }
 .cultivo .icono {

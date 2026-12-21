@@ -9,7 +9,7 @@ import { UniversalTransition, LabelLayout } from 'echarts/features';
 import { leerStats } from './datos.js';
 import { SIN_ASIGNAR } from './calculo.js';
 import { CULTIVO } from './cultivo.js';
-import { iniciarDistribucion, altoManual } from './distribucion.js';
+import { iniciarDistribucion } from './distribucion.js';
 
 echarts.use([
   BarChart, LineChart, PieChart, GridComponent, TooltipComponent, LegendComponent,
@@ -26,14 +26,14 @@ const SOMBRA = (a) => alfa(CULTIVO.colores.principal, a);
 
 // Medida principal: totes (cerezas) o kilos (arándanos). "cant" = cantidad de envases.
 const M = CULTIVO.stat;
-const UNI = M === 'kg' ? 'kg' : 'totes';
+const UNI = M === 'kg' ? 'kg' : CULTIVO.unidad;
 const ES_KG = M === 'kg';
 const TEXTO = '#1f2328';
 const SUAVE = '#5f6670';
 const GRILLA = '#eceef1';
 const SIN_MOVIMIENTO = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-const fmtN = new Intl.NumberFormat('es-CL', { maximumFractionDigits: 0 });
+const fmtN = new Intl.NumberFormat('es-CL', { maximumFractionDigits: CULTIVO.decimalesDash || 0 });
 const fmt2 = new Intl.NumberFormat('es-CL', { maximumFractionDigits: 2 });
 const fmt1 = new Intl.NumberFormat('es-CL', { maximumFractionDigits: 1 });
 const DIAS = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
@@ -113,7 +113,7 @@ function todasVariedades() {
 // ---------- API pública ----------
 export async function iniciarDashboard(contexto) {
   ctx = contexto;
-  iniciarDistribucion({ alCambiarAlto: () => { if (dias.length) render(); } });
+  iniciarDistribucion({ alCambiarTamano: (id) => { if (id === 'cuarteles') ajustarRelleno(); } });
   if (!filtro.desde) {
     const todos = await leerStats();
     temporada = todos.map((d) => d.fecha);
@@ -269,13 +269,13 @@ function contar(el, hasta, formato) {
 function renderKpis(a, p) {
   const trabajadores = a.trab.size;
   const kpis = [
-    { id: 'totes', t: ES_KG ? 'Kilos netos' : 'Totes cosechados', v: a.totes, f: (x) => fmtN.format(Math.round(x)), prev: p.totes },
+    { id: 'totes', t: ES_KG ? 'Kilos netos' : `${CULTIVO.nombreCant} cosechados`, v: a.totes, f: (x) => fmtN.format(x), prev: p.totes },
     ES_KG
       ? { id: 'kg', t: CULTIVO.envase.nombre, v: a.cant, f: (x) => fmtN.format(Math.round(x)), prev: p.cant }
       : { id: 'kg', t: 'Kilos netos', v: a.kg, f: (x) => fmtN.format(Math.round(x)), prev: p.kg },
     { id: 'trab', t: 'Trabajadores', v: trabajadores, f: (x) => fmtN.format(Math.round(x)), prev: p.trab.size },
-    { id: 'prom', t: `${ES_KG ? 'Kilos' : 'Totes'} por trabajador al día`, v: a.trabDia ? a.totes / a.trabDia : 0, f: (x) => fmt1.format(x), prev: p.trabDia ? p.totes / p.trabDia : 0 },
-    { id: 'kgtote', t: `Kilos por ${ES_KG ? CULTIVO.envase.singular : 'tote'}`, v: a.cant ? a.kg / a.cant : 0, f: (x) => fmt1.format(x), prev: p.cant ? p.kg / p.cant : 0 },
+    { id: 'prom', t: `${ES_KG ? 'Kilos' : CULTIVO.nombreCant} por trabajador al día`, v: a.trabDia ? a.totes / a.trabDia : 0, f: (x) => fmt1.format(x), prev: p.trabDia ? p.totes / p.trabDia : 0 },
+    { id: 'kgtote', t: `Kilos por ${ES_KG ? CULTIVO.envase.singular : CULTIVO.singularCant}`, v: a.cant ? a.kg / a.cant : 0, f: (x) => fmt1.format(x), prev: p.cant ? p.kg / p.cant : 0 },
   ];
   const cont = $('#d-kpis');
   if (!cont.children.length) {
@@ -368,7 +368,7 @@ function renderVariedad(a) {
       type: 'group', left: 'center', top: g.getHeight() * cy - 20,
       children: [
         { type: 'text', style: { text: fmtN.format(total), fontSize: 26, fontWeight: 700, fill: TEXTO, textAlign: 'center' }, top: -16 },
-        { type: 'text', style: { text: ES_KG ? 'kilos' : 'totes', fontSize: 12, fill: SUAVE, textAlign: 'center' }, top: 14 },
+        { type: 'text', style: { text: ES_KG ? 'kilos' : CULTIVO.unidad, fontSize: 12, fill: SUAVE, textAlign: 'center' }, top: 14 },
       ],
     }],
     series: [{
@@ -425,7 +425,7 @@ function renderTop(a) {
   grafico('#g-top').setOption({
     ...ANIM,
     grid: { left: 8, right: 48, top: 4, bottom: 4, containLabel: true },
-    tooltip: { ...TOOLTIP, trigger: 'item', formatter: (x) => { const t = top[x.dataIndex]; return `<b>${esc(t.n)}</b><br>${esc(t.c)}<br>${ES_KG ? `${fmt1.format(t.kg)} kg · ${fmtN.format(t.q)} ${CULTIVO.envase.nombre.toLowerCase()}` : `${fmtN.format(t.t)} totes · ${fmtN.format(Math.round(t.kg))} kg`}`; } },
+    tooltip: { ...TOOLTIP, trigger: 'item', formatter: (x) => { const t = top[x.dataIndex]; return `<b>${esc(t.n)}</b><br>${esc(t.c)}<br>${ES_KG ? `${fmt1.format(t.kg)} kg · ${fmtN.format(t.q)} ${CULTIVO.envase.nombre.toLowerCase()}` : `${fmtN.format(t.t)} ${CULTIVO.unidad} · ${fmtN.format(Math.round(t.kg))} kg`}`; } },
     xAxis: { type: 'value', ...EJE, axisLabel: { show: false }, splitLine: { show: false }, max: 'dataMax' },
     yAxis: {
       type: 'category', inverse: false, data: top.map((t, i) => `${medallas[n - 1 - i] || `${n - i}.`} ${t.n}`),
@@ -489,87 +489,71 @@ function renderHora(a) {
 }
 
 // ---------- Variedades por cuartel (sigue los filtros generales) ----------
-// Un día: barras horizontales ordenadas de mayor a menor. Varios días: barras por cuartel.
+// Tabla: una fila por cuartel, una columna por variedad (con su % del cuartel) y el total.
+// Se ordena tocando el encabezado; sin orden elegido: un día de mayor a menor, varios días por cuartel.
 const naturales = new Intl.Collator('es', { numeric: true, sensitivity: 'base' });
+let ordenCuar = { k: null, d: -1 };
 
 function renderCuarteles() {
+  const el = $('#g-cuarteles');
   const unDia = dias.length === 1;
-  // cuartel → variedad → { m: medida principal, t: envases, kg }
-  const porCuartel = new Map();
+  const porQ = new Map(); // cuartel → variedad → medida principal
   for (const d of dias) {
     for (const x of (d.stats.cuar || []).filter(pasa)) {
-      const c = porCuartel.get(x.q) || porCuartel.set(x.q, new Map()).get(x.q);
-      const v = c.get(x.v) || c.set(x.v, { m: 0, t: 0, kg: 0 }).get(x.v);
-      v.m += x[M]; v.t += x.t; v.kg += x.kg;
+      const c = porQ.get(x.q) || porQ.set(x.q, new Map()).get(x.q);
+      c.set(x.v, (c.get(x.v) || 0) + x[M]);
     }
   }
-  const sumaDe = (q) => [...porCuartel.get(q).values()].reduce((s, x) => ({ m: s.m + x.m, t: s.t + x.t, kg: s.kg + x.kg }), { m: 0, t: 0, kg: 0 });
-  const totales = new Map([...porCuartel.keys()].map((q) => [q, sumaDe(q)]));
-  const cuarteles = [...porCuartel.keys()].sort(unDia ? (a, b) => totales.get(b).m - totales.get(a).m : naturales.compare);
-  const vars = todasVariedades().filter((v) => cuarteles.some((q) => porCuartel.get(q).has(v)));
-  const total = cuarteles.reduce((s, q) => s + totales.get(q).m, 0);
-  const r2 = (x) => Math.round(x * 100) / 100;
-  const pct = (x) => (total ? `${fmt2.format(Math.round((x / total) * 1000) / 10)}%` : '');
-  // Totes y kilos (cerezas) o kilos y bandejas (arándanos).
-  const medidas = (x) => (ES_KG
-    ? `${fmt2.format(r2(x.kg))} kg · ${fmtN.format(Math.round(x.t))} bandejas`
-    : `${fmtN.format(Math.round(x.t))} totes · ${fmt2.format(r2(x.kg))} kg`);
+  const tot = new Map([...porQ].map(([q, m]) => [q, [...m.values()].reduce((s, x) => s + x, 0)]));
+  const vars = todasVariedades().filter((v) => [...porQ.values()].some((m) => m.has(v)));
+  const total = [...tot.values()].reduce((s, x) => s + x, 0);
+  const pct = (x) => (total ? `${fmt1.format((x / total) * 100)}%` : '');
+  const num = (x) => (ES_KG ? fmtN.format(Math.round(x)) : fmtN.format(x));
+  $('#cu-titulo').textContent = porQ.size
+    ? `${unDia ? `del ${fechaCorta(dias[0].fecha)}` : 'del rango'} · ${num(total)} ${UNI} en ${porQ.size} ${porQ.size === 1 ? 'cuartel' : 'cuarteles'}`
+    : '';
+  if (!porQ.size) { el.innerHTML = '<p class="sin-datos">Sin datos de cuartel para esta selección.</p>'; return; }
 
-  $('#cu-titulo').textContent = unDia ? `del ${fechaCorta(dias[0].fecha)} ${DIAS[diaSemana(dias[0].fecha)]}` : 'del rango';
-  $('#cu-total').textContent = cuarteles.length
-    ? `${fmtN.format(r2(total))} ${UNI} en ${cuarteles.length} ${cuarteles.length === 1 ? 'cuartel' : 'cuarteles'}`
-    : 'Sin datos de cuartel para esta selección.';
-
-  const g = grafico('#g-cuarteles');
-  const horizontal = unDia || esAngosto();
-  const angosto = esAngosto();
-  g.setOption({
-    ...ANIM,
-    grid: horizontal
-      ? { left: 70, right: unDia ? (angosto ? 120 : 260) : 16, top: 36, bottom: unDia ? 0 : 8, containLabel: false }
-      : { left: 48, right: 16, top: 36, bottom: 40 },
-    legend: { top: 0, left: 0, icon: 'roundRect', itemWidth: 12, itemHeight: 12, textStyle: { color: TEXTO } },
-    tooltip: {
-      ...TOOLTIP, trigger: 'axis', axisPointer: { type: 'shadow', shadowStyle: { color: SOMBRA(0.06) } },
-      formatter: (ps) => {
-        const q = cuarteles[ps[0].dataIndex];
-        const vs = [...porCuartel.get(q)].sort((a, b) => b[1].m - a[1].m);
-        const fila = (marca, nombre, x, negrita) => `<div style="display:flex;gap:14px;justify-content:space-between;align-items:center">${marca}<span style="flex:1">${nombre}</span>${negrita ? '<b>' : '<span>'}${medidas(x)}${negrita ? '</b>' : '</span>'}</div>`;
-        const marcas = new Map(ps.map((x) => [x.seriesName, x.marker]));
-        const filas = vs.map(([v, x]) => fila(marcas.get(v) || '', esc(v), x, vs.length === 1));
-        if (vs.length > 1) filas.push(fila('', '<b>Total</b>', totales.get(q), true));
-        return `<b>Cuartel ${esc(q)}</b> · ${pct(totales.get(q).m)} ${unDia ? 'del día' : 'del rango'}${filas.join('')}`;
-      },
-    },
-    [horizontal ? 'yAxis' : 'xAxis']: {
-      type: 'category', data: cuarteles, inverse: horizontal, ...EJE, splitLine: { show: false },
-      axisLabel: { ...EJE.axisLabel, interval: 0, rotate: !horizontal && cuarteles.length > 14 ? 45 : 0, fontWeight: unDia ? 600 : 400 },
-    },
-    // Un día: el valor va escrito al final de cada barra, así que el eje de valores sobra.
-    [horizontal ? 'xAxis' : 'yAxis']: unDia ? { ...EJE_VALOR, axisLabel: { show: false }, splitLine: { show: false } } : EJE_VALOR,
-    series: vars.map((v, i) => ({
-      name: v, type: 'bar', stack: 'cuartel', barMaxWidth: unDia ? 26 : 34,
-      itemStyle: {
-        color: colorVariedad(v), borderColor: '#fff', borderWidth: 1,
-        borderRadius: unDia ? 4 : i === vars.length - 1 ? (horizontal ? [0, 6, 6, 0] : [6, 6, 0, 0]) : 0,
-      },
-      emphasis: { focus: 'series' },
-      data: cuarteles.map((q) => r2(porCuartel.get(q).get(v)?.m || 0)),
-      // Un día: la última serie lleva la etiqueta con el total del cuartel al final de la barra.
-      label: unDia && i === vars.length - 1 ? {
-        show: true, position: 'right', color: TEXTO, fontSize: angosto ? 11 : 12,
-        formatter: (p) => {
-          const x = totales.get(cuarteles[p.dataIndex]);
-          return angosto ? `${fmtN.format(r2(x.m))} ${UNI} · ${pct(x.m)}` : `${medidas(x)} · ${pct(x.m)}`;
-        },
-      } : undefined,
-      animationDelay: (idx) => idx * 30 + i * 100,
-    })),
-  }, { notMerge: true });
-  // Barras horizontales: el alto crece con la cantidad de cuarteles.
-  const alto = altoManual('cuarteles') || (horizontal ? Math.max(220, 60 + cuarteles.length * (unDia ? 38 : 30)) : 320);
-  if ($('#g-cuarteles').offsetHeight !== alto) { $('#g-cuarteles').style.height = `${alto}px`; g.resize(); }
+  const valor = (q, k) => (k === 'total' ? tot.get(q) : porQ.get(q).get(k) || 0);
+  const { k, d } = ordenCuar;
+  const nat = (a, b) => naturales.compare(String(a), String(b));
+  const qs = [...porQ.keys()].sort(k === 'q' ? (a, b) => d * nat(a, b)
+    : k ? (a, b) => d * (valor(a, k) - valor(b, k)) || nat(a, b)
+      : unDia ? (a, b) => tot.get(b) - tot.get(a) || nat(a, b) : nat);
+  const flecha = (c) => (k === c ? (d > 0 ? ' ▲' : ' ▼') : '');
+  const cab = (c, txt) => `<th scope="col" aria-sort="${k === c ? (d > 0 ? 'ascending' : 'descending') : 'none'}"><button type="button" data-orden="${esc(c)}">${txt}${flecha(c)}</button></th>`;
+  const porVar = vars.map((v) => qs.reduce((s, q) => s + valor(q, v), 0));
+  el.innerHTML = `<table><thead><tr>${cab('q', 'Cuartel')}${vars.map((v) => cab(v, `<span class="punto" style="background:${colorVariedad(v)}"></span>${esc(v)}`)).join('')}${cab('total', 'Total')}</tr></thead>
+  <tbody>${qs.map((q) => {
+    const tq = tot.get(q);
+    return `<tr><th scope="row">${esc(q)}</th>${vars.map((v) => {
+      const m = valor(q, v);
+      return m ? `<td>${num(m)}<small>${tq ? fmt1.format((m / tq) * 100) : 0}%</small></td>` : '<td class="vacio">–</td>';
+    }).join('')}<td class="tot">${num(tq)}<small>${pct(tq)}</small></td></tr>`;
+  }).join('')}<tr class="relleno" aria-hidden="true"><td colspan="${vars.length + 2}"></td></tr></tbody>
+  <tfoot><tr><th scope="row">Total</th>${porVar.map((m) => `<td>${num(m)}<small>${pct(m)}</small></td>`).join('')}<td class="tot">${num(total)}<small>100%</small></td></tr></tfoot></table>`;
+  ajustarRelleno();
+  if (!el.dataset.observado) { el.dataset.observado = '1'; new ResizeObserver(ajustarRelleno).observe(el); }
 }
+
+/** La fila de relleno deja el pie de la tabla abajo cuando sobra alto. */
+function ajustarRelleno() {
+  const el = $('#g-cuarteles');
+  const td = el.querySelector('.relleno td');
+  const t = el.querySelector('table');
+  if (!td || !t) return;
+  td.style.height = '0px';
+  td.style.height = `${Math.max(0, el.clientHeight - t.offsetHeight)}px`;
+}
+
+$('#g-cuarteles').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-orden]');
+  if (!b) return;
+  const c = b.dataset.orden;
+  ordenCuar = ordenCuar.k === c ? { k: c, d: -ordenCuar.d } : { k: c, d: c === 'q' ? 1 : -1 };
+  renderCuarteles();
+  $('#g-cuarteles').querySelector(`[data-orden="${CSS.escape(c)}"]`)?.focus();
+});
 
 function filtrarPor(clave, valor) {
   filtro[clave] = filtro[clave] === valor ? '' : valor;

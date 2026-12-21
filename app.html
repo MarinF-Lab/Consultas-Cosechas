@@ -41,21 +41,18 @@
         <p id="d-estado" class="aviso"></p>
         <div id="d-kpis" class="d-hero"></div>
         <div class="d-edicion">
-          <button type="button" id="d-editar" class="secundario" aria-pressed="false">Editar distribución</button>
+          <span id="d-ayuda" class="aviso" hidden>Arrastra ⠿ para mover un gráfico a cualquier espacio libre; si lo sueltas encima de otro, intercambian su lugar. La esquina inferior derecha cambia ancho y alto hasta donde haya sitio. También puedes usar los botones de cada tarjeta. Se guarda en este navegador.</span>
+          <button type="button" id="d-copiar" class="secundario" hidden>Copiar distribución</button>
           <button type="button" id="d-restablecer" class="secundario" hidden>Restablecer</button>
-          <span id="d-ayuda" class="aviso" hidden>Arrastra ⠿ para mover un gráfico y la esquina inferior derecha para cambiar su ancho y alto, o usa los botones de cada tarjeta. Se guarda en este navegador.</span>
+          <button type="button" id="d-editar" class="secundario" aria-pressed="false">Editar distribución</button>
         </div>
         <div class="d-grid" id="d-grid">
-          <article class="d-card" data-id="dias"><h3><span data-medida>Totes</span> por día y variedad</h3><div id="g-dias" class="g"></div></article>
-          <article class="d-card" data-id="variedad"><h3>Reparto por variedad <small>clic para filtrar</small></h3><div id="g-variedad" class="g"></div></article>
-          <article class="d-card" data-id="cuarteles" id="c-cuarteles">
-            <h3>Variedades por cuartel <small id="cu-titulo"></small></h3>
-            <p id="cu-total" class="aviso cu-total"></p>
-            <div id="g-cuarteles" class="g"></div>
-          </article>
-          <article class="d-card" data-id="contratista"><h3><span data-medida>Totes</span> por contratista <small>clic para filtrar</small></h3><div id="g-contratista" class="g"></div></article>
-          <article class="d-card" data-id="top"><h3>Top 15 trabajadores <small>clic para ver su ficha</small></h3><div id="g-top" class="g"></div></article>
-          <article class="d-card" data-id="hora"><h3>Ritmo de cosecha por hora</h3><div id="g-hora" class="g"></div></article>
+          <article class="d-card" data-id="dias"><h3><span class="d-titulo"><span data-medida>Totes</span> por día y variedad</span></h3><div id="g-dias" class="g"></div></article>
+          <article class="d-card" data-id="contratista"><h3><span class="d-titulo"><span data-medida>Totes</span> por contratista</span> <small>clic para filtrar</small></h3><div id="g-contratista" class="g"></div></article>
+          <article class="d-card" data-id="top"><h3><span class="d-titulo">Top 15 trabajadores</span> <small>clic para ver su ficha</small></h3><div id="g-top" class="g"></div></article>
+          <article class="d-card" data-id="variedad"><h3><span class="d-titulo">Reparto por variedad</span> <small>clic para filtrar</small></h3><div id="g-variedad" class="g"></div></article>
+          <article class="d-card" data-id="cuarteles"><h3><span class="d-titulo">Variedades por cuartel</span> <small id="cu-titulo"></small></h3><div id="g-cuarteles" class="g tabla-q"></div></article>
+          <article class="d-card" data-id="hora"><h3><span class="d-titulo">Ritmo de cosecha por hora</span></h3><div id="g-hora" class="g"></div></article>
         </div>
       </section>
 

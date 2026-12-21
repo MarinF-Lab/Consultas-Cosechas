@@ -241,9 +241,9 @@ const COLS_ENTREGA = [
   { t: 'Hora', v: (r) => (r.hora || '').slice(0, 5) },
   { t: 'Variedad', v: (r) => r.variedad },
   { t: 'Cuartel', v: (r) => r.cuartel },
-  { t: 'Cuadrilla', v: (r) => r.grupo || '', pesaje: true },
-  { t: 'Tara', n: true, kg: true, v: (r) => r.tara || 0, pesaje: true },
-  { t: U.envase ? U.envase.nombre : 'Totes', n: true, v: (r) => r.cantidad || 0 },
+  { t: 'Cuadrilla', v: (r) => r.grupo || '', solo: (r) => r.grupo },
+  { t: 'Tara', n: true, kg: true, v: (r) => r.tara || 0, solo: (r) => r.tara },
+  { t: U.nombreCant, n: true, v: (r) => r.cantidad || 0 },
   { t: 'Kg neto', n: true, kg: true, v: (r) => r.pesoNeto || 0 },
   { t: 'Digitador', v: (r) => r.digitador },
   { t: 'Registro', v: (r) => r.id },
@@ -256,8 +256,8 @@ function filaEntregas(fecha, colspan) {
   else if (lista.error) contenido = `<p class="aviso">Error: ${esc(lista.error)}</p>`;
   else {
     const propias = lista.filter(entregaDelTrabajador);
-    // Cuadrilla y tara solo existen en registros de la app Pesaje.
-    const cols = COLS_ENTREGA.filter((c) => !c.pesaje || propias.some((r) => r.grupo || r.tara));
+    // Cuadrilla y tara solo se muestran si algún registro las trae (Pesaje, o C# en bins).
+    const cols = COLS_ENTREGA.filter((c) => !c.solo || propias.some(c.solo));
     contenido = `<table class="entregas"><thead><tr>${cols.map((c) => `<th class="${c.n ? 'num' : ''}">${c.t}</th>`).join('')}</tr></thead>
       <tbody>${propias.map((r) => `<tr>${cols.map((c) => {
         const v = c.v(r);
@@ -303,7 +303,7 @@ async function exportar() {
     const conValores = !ocultarValores;
     const suma = (lista, fn) => lista.reduce((s, x) => s + fn(x), 0);
     const total = suma(dias, (d) => d.totalTotes);
-    const nombreCant = U.envase ? U.envase.nombre : 'Totes';
+    const nombreCant = U.nombreCant;
 
     // Hoja 1: la ficha como se ve abierta: cada día con sus entregas por hora.
     const titulos = ['Fecha', 'Hora', 'Variedad', 'Cuartel', nombreCant, 'Kg neto', 'Digitador', 'Registro',
