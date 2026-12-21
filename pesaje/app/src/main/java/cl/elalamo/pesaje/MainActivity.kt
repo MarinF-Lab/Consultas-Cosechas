@@ -122,6 +122,7 @@ class MainActivity : AppCompatActivity(), NfcAdapter.ReaderCallback {
         b.tara.doAfterTextChanged { guardar("tara", it.toString().trim()) }
 
         Sincronizador.estado(this).observe(this) { refrescar() }
+        Sincronizador.estadoPeriodico(this).observe(this) { refrescar() }
         Sincronizador.programar(this)
         Sincronizador.enviarAhora(this)
 
@@ -633,10 +634,10 @@ class MainActivity : AppCompatActivity(), NfcAdapter.ReaderCallback {
     private fun refrescar() {
         lifecycleScope.launch {
             val hoy = LocalDate.now().toString()
-            val (avance, pendientes, recientes) = withContext(Dispatchers.IO) {
-                Triple(almacen.cantidadDelDia(hoy), almacen.pendientes(), almacen.recientes(30))
-            }
-            b.contadores.text = "Avance: $avance\nxSync: $pendientes"
+            val (avance, enviados) = withContext(Dispatchers.IO) { almacen.cantidadDelDia(hoy) to almacen.enviadosDelDia(hoy) }
+            val (pendientes, recientes) = withContext(Dispatchers.IO) { almacen.pendientes() to almacen.recientes(30) }
+            // xSync: cuántos de los registros de hoy ya llegaron al sistema.
+            b.contadores.text = "Avance: $avance\nxSync: $enviados/$avance"
             b.pendientes.text = if (pendientes == 0) "✓ Todo enviado" else "⏳ $pendientes sin enviar"
             b.pendientes.setTextColor(ContextCompat.getColor(this@MainActivity, if (pendientes == 0) R.color.verde else R.color.ambar))
             b.recientes.removeAllViews()

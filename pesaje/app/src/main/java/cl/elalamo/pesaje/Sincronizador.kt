@@ -32,7 +32,7 @@ import java.util.concurrent.TimeUnit
  */
 object FormatoLote {
     const val COLECCION = "pesajes_lotes"
-    const val MAXIMO = 500
+    const val MAXIMO = 100   // lotes chicos: el avance del envío se ve de a 100
 
     fun redondear(x: Double, decimales: Int = 2): Double =
         String.format(Locale.US, "%.${decimales}f", x).toDouble()
@@ -85,11 +85,14 @@ class Sincronizador(ctx: Context, params: WorkerParameters) : CoroutineWorker(ct
         val db = FirebaseFirestore.getInstance()
         val dispositivo = idDispositivo(applicationContext)
         return try {
+            var enviados = 0
             while (true) {
                 val lote = almacen.siguienteLote(dispositivo, FormatoLote.MAXIMO) ?: break
                 val datos = FormatoLote.datos(lote, dispositivo, equipo()) + ("ts" to FieldValue.serverTimestamp())
                 withTimeout(60_000) { db.collection(FormatoLote.COLECCION).document(lote.id).set(datos).await() }
                 almacen.marcarEnviado(lote.id)
+                enviados += lote.registros.size
+                setProgress(androidx.work.workDataOf("enviados" to enviados))   // la pantalla se actualiza
             }
             Result.success()
         } catch (e: Exception) {
@@ -124,5 +127,6 @@ class Sincronizador(ctx: Context, params: WorkerParameters) : CoroutineWorker(ct
         }
 
         fun estado(ctx: Context) = WorkManager.getInstance(ctx).getWorkInfosForUniqueWorkLiveData(INMEDIATO)
+        fun estadoPeriodico(ctx: Context) = WorkManager.getInstance(ctx).getWorkInfosForUniqueWorkLiveData(PERIODICO)
     }
 }

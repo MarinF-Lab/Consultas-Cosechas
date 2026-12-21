@@ -105,6 +105,10 @@ class Almacen private constructor(ctx: Context) : SQLiteOpenHelper(ctx, "registr
             "WHERE fecha = ? AND fundo = ? AND producto = ? AND rut = ? GROUP BY rut", fecha, fundo, producto, rut
     ).firstOrNull()
 
+    fun enviadosDelDia(fecha: String): Int =
+        readableDatabase.rawQuery("SELECT COUNT(*) FROM registros WHERE fecha = ? AND enviado = 1", arrayOf(fecha))
+            .use { it.moveToFirst(); it.getInt(0) }
+
     fun cantidadDelDia(fecha: String): Int =
         readableDatabase.rawQuery("SELECT COUNT(*) FROM registros WHERE fecha = ?", arrayOf(fecha))
             .use { it.moveToFirst(); it.getInt(0) }
