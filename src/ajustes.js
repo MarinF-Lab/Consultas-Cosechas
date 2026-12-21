@@ -1,7 +1,8 @@
 // Ajustes sobre los datos de la planilla del SGA (solo fundos con sección Trabajadores).
 // La planilla nunca se modifica; al leer los días se aplica, en este orden de prioridad:
 //   planilla  <  contratista de la pulsera (app Enrolamiento, desde su fecha)  <  corrección manual
-// Las correcciones se hacen en Trabajadores y se guardan en la colección `correcciones`.
+// Las correcciones se hacen en Trabajadores y se guardan en la colección `correcciones`:
+//   por trabajador {claveOrigen, cambios | eliminar} o por contratista {tipo:'contratista', contratistaOrigen, cambios | eliminar}.
 import { collection, onSnapshot } from 'firebase/firestore';
 import { db } from './firebase.js';
 import { FUNDO } from './cultivo.js';
@@ -89,9 +90,12 @@ export function ajustarFila(fila, fecha) {
   const r = { contratista: fila.contratista, trabajador: fila.trabajador, rut: fila.rut || '' };
   let manual = false;
   let editado = false;
+  let eliminado = false;
+  const vigente = (c) => !((c.desde && fecha < c.desde) || (c.hasta && fecha > c.hasta));
   for (const c of correcciones) {
-    if ((c.desde && fecha < c.desde) || (c.hasta && fecha > c.hasta)) continue;
+    if (c.tipo === 'contratista' || !vigente(c)) continue;
     if (claveDe(r) !== c.claveOrigen) continue;
+    if (c.eliminar) { eliminado = true; editado = true; continue; }
     const k = c.cambios || {};
     if (k.rut) r.rut = k.rut;
     if (k.nombre) r.trabajador = k.nombre;
@@ -100,11 +104,18 @@ export function ajustarFila(fila, fecha) {
   }
   let porPulsera = false;
   if (!manual && r.rut) {
-    let vigente = null;
-    for (const i of pulseras.get(cuerpoDe(r.rut)) || []) if (i.fecha <= fecha) vigente = i;
-    if (vigente) { r.contratista = vigente.empleador; porPulsera = true; }
+    let ultima = null;
+    for (const i of pulseras.get(cuerpoDe(r.rut)) || []) if (i.fecha <= fecha) ultima = i;
+    if (ultima) { r.contratista = ultima.empleador; porPulsera = true; }
   }
-  return { ...r, editado, porPulsera };
+  // Cambios por contratista (renombrar o eliminar), sobre el contratista ya ajustado.
+  for (const c of correcciones) {
+    if (c.tipo !== 'contratista' || !vigente(c) || r.contratista !== c.contratistaOrigen) continue;
+    if (c.eliminar) eliminado = true;
+    else if (c.cambios?.contratista) r.contratista = c.cambios.contratista;
+    editado = true;
+  }
+  return { ...r, editado, porPulsera, eliminado };
 }
 
 const sumar = (a, b) => Math.round(((a || 0) + b) * 1e6) / 1e6;
@@ -115,6 +126,7 @@ export function ajustarResumen(resumen, fecha) {
   const mapa = new Map();
   for (const f of resumen || []) {
     const a = ajustarFila(f, fecha);
+    if (a.eliminado) continue;
     const k = `${a.contratista}|${a.trabajador}|${a.rut}`;
     let fila = mapa.get(k);
     if (!fila) {
@@ -137,14 +149,15 @@ export function ajustarResumen(resumen, fecha) {
 /** Entregas (detalle) con la identidad ajustada; conserva los datos originales de la planilla. */
 export function ajustarEntregas(lista, fecha) {
   if (!ACTIVO || !Array.isArray(lista) || (!correcciones.length && !pulseras.size)) return lista;
-  return lista.map((e) => {
+  return lista.flatMap((e) => {
     const a = ajustarFila({ contratista: e.empleador || SIN_ASIGNAR, trabajador: e.cosechero || SIN_ASIGNAR, rut: e.rut || '' }, fecha);
-    return {
+    if (a.eliminado) return [];
+    return [{
       ...e,
       empleador: a.contratista === SIN_ASIGNAR ? '' : a.contratista,
       cosechero: a.trabajador === SIN_ASIGNAR ? '' : a.trabajador,
       rut: a.rut,
       planilla: { empleador: e.empleador, cosechero: e.cosechero, rut: e.rut },
-    };
+    }];
   });
 }

@@ -16,6 +16,8 @@
     <nav class="pestanas" aria-label="Secciones">
       <button type="button" data-vista="lista" class="activa">Trabajadores</button>
       <button type="button" data-vista="ingresos">Registros de ingreso</button>
+      <button type="button" data-vista="contratistas">Contratistas</button>
+      <button type="button" data-vista="historial">Historial</button>
     </nav>
 
     <main id="v-lista">
@@ -60,7 +62,7 @@
       <div id="t-nfc-estado" class="nfc-estado" role="status" hidden></div>
       <div id="t-kpis" class="kpis"></div>
       <p id="t-aviso" class="aviso">Cargando…</p>
-      <p class="aviso pista">Toca un trabajador para ver su ficha con todos sus días, contratistas y entregas.</p>
+      <p class="aviso pista">Toca un trabajador para ver su ficha, editar sus datos o eliminarlo.</p>
       <div class="tabla-caja"><table id="t-tabla"></table></div>
     </main>
 
@@ -83,8 +85,23 @@
       <div id="i-kpis" class="kpis"></div>
       <p id="i-aviso" class="aviso">Cargando…</p>
       <div id="i-dias" class="partes"></div>
-      <p class="aviso pista">Cada grabación de pulsera hecha con la app queda aquí. Toca una fila para abrir la ficha del trabajador.</p>
+      <p class="aviso pista">Cada grabación de pulsera hecha con la app queda aquí. Toca una fila para ver la ficha, editar o eliminar la grabación.</p>
       <div class="tabla-caja"><table id="i-tabla"></table></div>
+    </main>
+
+    <main id="v-contratistas" hidden>
+      <form id="c-filtros" class="filtros tarjeta">
+        <label class="ancho">Buscar <input id="c-buscar" placeholder="Contratista" autocomplete="off" /></label>
+      </form>
+      <p id="c-aviso" class="aviso">Cargando…</p>
+      <p class="aviso pista">Toca un contratista para ver sus trabajadores, renombrarlo o eliminarlo. Los cambios se pueden deshacer en Historial.</p>
+      <div class="tabla-caja"><table id="c-tabla"></table></div>
+    </main>
+
+    <main id="v-historial" hidden>
+      <p id="h-aviso" class="aviso">Cargando…</p>
+      <p class="aviso pista">Correcciones, eliminaciones y cambios de contratista. La planilla nunca se modifica: <b>Deshacer</b> vuelve los registros a como estaban.</p>
+      <div class="tabla-caja"><table id="h-tabla"></table></div>
     </main>
   </div>
 
@@ -109,6 +126,7 @@
         <button type="button" id="ficha-valores" class="secundario" aria-pressed="true">Mostrar valores</button>
         <button type="button" id="ficha-exportar" class="secundario" disabled>Exportar .xlsx</button>
         <button type="button" id="ficha-editar" title="Corregir RUT, nombre o contratista">Editar datos</button>
+        <button type="button" id="ficha-eliminar" class="peligro" title="Quitar sus registros de Trabajadores y Pago">Eliminar</button>
       </form>
       <div id="ficha-kpis" class="kpis"></div>
       <div id="ficha-correcciones" class="partes"></div>
@@ -143,6 +161,48 @@
       <div class="ed-botones">
         <button type="button" id="ed-cancelar" class="secundario">Cancelar</button>
         <button type="submit" id="ed-guardar">Guardar</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Eliminar o renombrar (trabajador o contratista) -->
+  <dialog id="accion" aria-labelledby="ac-titulo">
+    <form id="ac-form" class="ed-caja" novalidate>
+      <h2 id="ac-titulo"></h2>
+      <p id="ac-sub" class="aviso"></p>
+      <p id="ac-explica" class="aviso"></p>
+      <label id="ac-nombre-caja">Nuevo nombre <input id="ac-nombre" list="ed-contratistas" autocomplete="off" /></label>
+      <fieldset class="ed-alcance">
+        <legend>Aplicar a</legend>
+        <label><input type="radio" name="ac-alcance" value="todo" checked /> Todos los días</label>
+        <label><input type="radio" name="ac-alcance" value="rango" /> Un rango de fechas</label>
+        <span id="ac-rango" hidden>
+          <label>Desde <input type="date" id="ac-desde" /></label>
+          <label>Hasta <input type="date" id="ac-hasta" /></label>
+        </span>
+      </fieldset>
+      <label>Nota (opcional) <input id="ac-nota" autocomplete="off" maxlength="200" /></label>
+      <p id="ac-error" class="ed-error" role="alert"></p>
+      <div class="ed-botones">
+        <button type="button" id="ac-cancelar" class="secundario">Cancelar</button>
+        <button type="submit" id="ac-guardar"></button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Editar una grabación de pulsera -->
+  <dialog id="marca" aria-labelledby="ma-titulo">
+    <form id="ma-form" class="ed-caja" novalidate>
+      <h2 id="ma-titulo">Editar grabación de pulsera</h2>
+      <p id="ma-sub" class="aviso"></p>
+      <label>RUT <input id="ma-rut" autocomplete="off" placeholder="12345678-5" /></label>
+      <label>Nombre grabado <input id="ma-nombre" autocomplete="off" /></label>
+      <label>Contratista <input id="ma-contratista" list="ed-contratistas" autocomplete="off" /></label>
+      <p class="aviso">Cambia el registro guardado en la web; la pulsera física no se regraba.</p>
+      <p id="ma-error" class="ed-error" role="alert"></p>
+      <div class="ed-botones">
+        <button type="button" id="ma-cancelar" class="secundario">Cancelar</button>
+        <button type="submit" id="ma-guardar">Guardar</button>
       </div>
     </form>
   </dialog>

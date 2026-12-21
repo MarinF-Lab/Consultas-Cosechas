@@ -4,11 +4,12 @@ import { CULTIVOS, FUNDO, redondearCon } from './cultivo.js';
 import { calcularPagoDia, SIN_ASIGNAR } from './calculo.js';
 import { leerConfig, leerDias, leerDetalle } from './datos.js';
 import * as X from './excel.js';
-import { addDoc, collection, deleteDoc, doc, serverTimestamp } from 'firebase/firestore';
+import { addDoc, collection, deleteDoc, doc, serverTimestamp, updateDoc } from 'firebase/firestore';
+import { abrirMenu } from './menu.js';
 import { db } from './firebase.js';
 import {
   alCambiarAjustes, ajustarEntregas, ajustarResumen, claveDe, correccionesActuales, cuerpoDe, ingresosActuales, leerRut,
-  COL_CORRECCIONES,
+  COL_CORRECCIONES, COL_ENROLAMIENTOS,
 } from './ajustes.js';
 
 const $ = (sel) => document.querySelector(sel);
@@ -134,8 +135,11 @@ function refrescar() {
   agrupar();
   llenarContratistas();
   llenarEmpleadores();
+  llenarListaContratistas();
   renderLista();
   renderIngresos();
+  renderContratistas();
+  renderHistorial();
   if (ficha && $('#ficha').open) {
     const clave = claveSiguiente || ficha.clave;
     claveSiguiente = null;
@@ -303,10 +307,20 @@ function renderLista() {
   $('#t-exportar').disabled = !lista.length;
 }
 
-$('#t-tabla').addEventListener('click', (e) => {
+function menuTrabajador(e, t) {
+  const items = [{ t: 'Ver ficha', fn: () => abrirFicha(t) }];
+  if (!t.sinCosecha) {
+    items.push({ t: 'Editar datos', fn: () => { abrirFicha(t); abrirEditar(); } });
+    items.push({ t: 'Eliminar trabajador', peligro: true, fn: () => abrirAccion('eliminar-trabajador', t) });
+  }
+  abrirMenu(e, items, `${t.nombre}${t.rut ? ` · ${t.rut}` : ''}`);
+}
+['click', 'contextmenu'].forEach((tipo) => $('#t-tabla').addEventListener(tipo, (e) => {
   const t = visibles[e.target.closest('tbody tr[data-i]')?.dataset.i];
-  if (t) abrirFicha(t);
-});
+  if (!t) return;
+  e.preventDefault();
+  menuTrabajador(e, t);
+}));
 $('#t-tabla').addEventListener('keydown', (e) => {
   if (e.key === 'Enter' && e.target.matches('tr[data-i]')) e.target.click();
 });
@@ -426,6 +440,7 @@ function renderFicha() {
   renderCorrecciones();
   $('#ficha-exportar').disabled = !filas.length;
   $('#ficha-editar').disabled = Boolean(ficha.sinCosecha);
+  $('#ficha-eliminar').disabled = Boolean(ficha.sinCosecha);
 }
 
 function renderTablaFicha(filas) {
@@ -667,8 +682,7 @@ if ('NDEFReader' in window) {
 // ---------- Pestañas ----------
 document.querySelectorAll('.pestanas [data-vista]').forEach((b) => b.addEventListener('click', () => {
   document.querySelectorAll('.pestanas [data-vista]').forEach((x) => x.classList.toggle('activa', x === b));
-  $('#v-lista').hidden = b.dataset.vista !== 'lista';
-  $('#v-ingresos').hidden = b.dataset.vista !== 'ingresos';
+  ['lista', 'ingresos', 'contratistas', 'historial'].forEach((v) => { $(`#v-${v}`).hidden = b.dataset.vista !== v; });
 }));
 
 // ---------- Ingresos en la ficha ----------
@@ -781,10 +795,16 @@ function renderIngresos() {
   $('#i-exportar').disabled = !ingresosVisibles.length;
 }
 
-$('#i-tabla').addEventListener('click', (e) => {
+['click', 'contextmenu'].forEach((tipo) => $('#i-tabla').addEventListener(tipo, (e) => {
   const x = ingresosVisibles[e.target.closest('tbody tr[data-n]')?.dataset.n];
-  if (x?.t) abrirFicha(x.t);
-});
+  if (!x) return;
+  e.preventDefault();
+  abrirMenu(e, [
+    ...(x.t ? [{ t: 'Ver ficha', fn: () => abrirFicha(x.t) }] : []),
+    { t: 'Editar grabación', fn: () => abrirMarca(x.i) },
+    { t: 'Eliminar grabación', peligro: true, fn: () => eliminarMarca(x.i) },
+  ], `${x.i.nombre || x.i.rut} · ${fmtFecha(x.i.fecha)} ${x.i.hora || ''}`);
+}));
 $('#i-tabla').addEventListener('keydown', (e) => {
   if (e.key === 'Enter' && e.target.matches('tr[data-n]')) e.target.click();
 });
@@ -826,8 +846,6 @@ function abrirEditar() {
   $('#ed-nombre').value = t.nombre.startsWith('(') ? '' : t.nombre;
   $('#ed-contratista').value = t.contratistas.size === 1 && !t.contratistas.has(SIN_ASIGNAR) ? [...t.contratistas][0] : '';
   $('#ed-contratista').placeholder = t.contratistas.size > 1 ? 'Varios: escribe uno para unificarlos' : '';
-  $('#ed-contratistas').innerHTML = [...new Set([...registros.map((r) => r.contratista), ...ingresos.map((i) => i.empleador)])]
-    .filter((c) => c && c !== SIN_ASIGNAR).sort().map((c) => `<option value="${esc(c)}">`).join('');
   edDlg.querySelector('[value="todo"]').checked = true;
   $('#ed-rango').hidden = true;
   $('#ed-desde').value = t.primero || temporada.desde;
@@ -839,6 +857,7 @@ function abrirEditar() {
 }
 
 $('#ficha-editar').addEventListener('click', abrirEditar);
+$('#ficha-eliminar').addEventListener('click', () => { if (ficha && !ficha.sinCosecha) abrirAccion('eliminar-trabajador', ficha); });
 $('#ed-cancelar').addEventListener('click', () => edDlg.close());
 edDlg.querySelectorAll('[name="ed-alcance"]').forEach((r) => r.addEventListener('change', () => {
   $('#ed-rango').hidden = !edDlg.querySelector('[value="rango"]').checked;
@@ -899,7 +918,7 @@ $('#ed-form').addEventListener('submit', async (e) => {
   }
 });
 
-const textoCambios = (k) => [
+const textoCambios = (k, c = {}) => (c.eliminar ? 'Eliminado' : '') || [
   k.rut && `RUT → ${k.rut}`, k.nombre && `Nombre → ${k.nombre}`, k.contratista && `Contratista → ${k.contratista}`,
 ].filter(Boolean).join(' · ');
 
@@ -913,7 +932,7 @@ function renderCorrecciones() {
   $('#ficha-correcciones').innerHTML = lista.length ? `<h3 class="ingresos-titulo">Correcciones manuales</h3>
     <table class="partes-tabla"><thead><tr><th>Fecha</th><th>Usuario</th><th>Cambios</th><th>Aplica</th><th>Planilla decía</th><th>Nota</th><th></th></tr></thead><tbody>${
     [...lista].reverse().map((c) => `<tr><td>${esc(fmtFecha(String(c.creado).slice(0, 10)))} ${esc(String(c.creado).slice(11, 16))}</td>
-      <td>${esc(String(c.usuario || '').split('@')[0])}</td><td>${esc(textoCambios(c.cambios || {}))}</td>
+      <td>${esc(String(c.usuario || '').split('@')[0])}</td><td>${esc(textoCambios(c.cambios || {}, c))}</td>
       <td>${c.desde ? `${fmtFecha(c.desde)} a ${fmtFecha(c.hasta)}` : 'Todos los días'}</td>
       <td>${esc([c.origen?.nombre, c.origen?.rut && `RUT ${c.origen.rut}`, (c.origen?.contratistas || []).join(', ')].filter(Boolean).join(' · '))}</td>
       <td>${esc(c.nota || '')}</td>
@@ -945,4 +964,218 @@ function abrirDesdeEnlace() {
   if (!t) { $('#t-aviso').textContent = 'No se encontró al trabajador del enlace.'; return; }
   abrirFicha(t);
   abrirEditar();
+}
+
+// ---------- Lista de contratistas para los formularios ----------
+function llenarListaContratistas() {
+  $('#ed-contratistas').innerHTML = [...new Set([...registros.map((r) => r.contratista), ...ingresos.map((i) => i.empleador)])]
+    .filter((c) => c && c !== SIN_ASIGNAR).sort().map((c) => `<option value="${esc(c)}">`).join('');
+}
+
+// ---------- Eliminar trabajador / renombrar o eliminar contratista ----------
+const acDlg = $('#accion');
+let accion = null;  // { tipo, t | contratista }
+const TEXTOS_ACCION = {
+  'eliminar-trabajador': { titulo: 'Eliminar trabajador', boton: 'Eliminar',
+    explica: 'Sus registros dejan de contarse en Trabajadores y en Pago. La planilla no se modifica y se puede deshacer en Historial.' },
+  'eliminar-contratista': { titulo: 'Eliminar contratista', boton: 'Eliminar',
+    explica: 'Los registros de todos sus trabajadores dejan de contarse en Trabajadores y en Pago. La planilla no se modifica y se puede deshacer en Historial.' },
+  'renombrar-contratista': { titulo: 'Renombrar contratista', boton: 'Guardar',
+    explica: 'Cambia el contratista de todos sus trabajadores. Si escribes uno que ya existe, se juntan. Se puede deshacer en Historial.' },
+};
+
+function abrirAccion(tipo, objeto) {
+  accion = { tipo, ...(tipo === 'eliminar-trabajador' ? { t: objeto } : { c: objeto }) };
+  const x = TEXTOS_ACCION[tipo];
+  $('#ac-titulo').textContent = x.titulo;
+  $('#ac-explica').textContent = x.explica;
+  $('#ac-guardar').textContent = x.boton;
+  $('#ac-guardar').classList.toggle('peligro', tipo.startsWith('eliminar'));
+  $('#ac-nombre-caja').hidden = tipo !== 'renombrar-contratista';
+  $('#ac-nombre').value = tipo === 'renombrar-contratista' ? objeto.nombre : '';
+  if (accion.t) {
+    const t = accion.t;
+    $('#ac-sub').textContent = `${t.nombre}${t.rut ? ` · RUT ${t.rut}` : ''} · ${[...t.contratistas].join(', ')} · ${t.fechas.size} día(s)`;
+  } else {
+    $('#ac-sub').textContent = `${objeto.nombre} · ${objeto.trabajadores.size} trabajador(es) · ${objeto.fechas.size} día(s)`;
+  }
+  acDlg.querySelector('[value="todo"]').checked = true;
+  $('#ac-rango').hidden = true;
+  $('#ac-desde').value = (accion.t || objeto).primero || temporada.desde;
+  $('#ac-hasta').value = (accion.t || objeto).ultimo || temporada.hasta;
+  $('#ac-nota').value = '';
+  $('#ac-error').textContent = '';
+  acDlg.showModal();
+  (tipo === 'renombrar-contratista' ? $('#ac-nombre') : $('#ac-cancelar')).focus();
+}
+$('#ac-cancelar').addEventListener('click', () => acDlg.close());
+acDlg.querySelectorAll('[name="ac-alcance"]').forEach((r) => r.addEventListener('change', () => {
+  $('#ac-rango').hidden = !acDlg.querySelector('[value="rango"]').checked;
+}));
+
+$('#ac-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const error = (m) => { $('#ac-error').textContent = m; };
+  let desde = '';
+  let hasta = '';
+  if (acDlg.querySelector('[value="rango"]').checked) {
+    desde = $('#ac-desde').value;
+    hasta = $('#ac-hasta').value;
+    if (!desde || !hasta || desde > hasta) return error('Revisa el rango de fechas.');
+  }
+  const base = { desde, hasta, nota: $('#ac-nota').value.trim(), usuario: usuarioActual?.email || '',
+    creado: new Date().toISOString(), ts: serverTimestamp() };
+  let datos;
+  if (accion.tipo === 'eliminar-trabajador') {
+    const t = accion.t;
+    datos = { claveOrigen: t.clave, origen: { rut: t.rut || '', nombre: t.nombre, contratistas: [...t.contratistas] }, eliminar: true };
+  } else if (accion.tipo === 'eliminar-contratista') {
+    datos = { tipo: 'contratista', contratistaOrigen: accion.c.nombre, eliminar: true };
+  } else {
+    const nuevo = mayus($('#ac-nombre').value);
+    if (!nuevo) return error('Escribe el nuevo nombre.');
+    if (nuevo === accion.c.nombre) return error('El nombre es el mismo.');
+    datos = { tipo: 'contratista', contratistaOrigen: accion.c.nombre, cambios: { contratista: nuevo } };
+  }
+  $('#ac-guardar').disabled = true;
+  try {
+    await addDoc(collection(db, COL_CORRECCIONES), { ...datos, ...base });
+    acDlg.close();
+    if (accion.t && $('#ficha').open && ficha?.clave === accion.t.clave && !desde) dlg.close();
+  } catch (err) {
+    console.error(err);
+    error(`No se pudo guardar: ${err.message}`);
+  } finally {
+    $('#ac-guardar').disabled = false;
+  }
+});
+
+// ---------- Contratistas ----------
+let contratistasVisibles = [];
+const nombreContratista = (c) => (c === SIN_ASIGNAR ? '(Sin contratista)' : c);
+
+function renderContratistas() {
+  const mapa = new Map();
+  const de = (c) => mapa.get(c) || mapa.set(c, { nombre: c, trabajadores: new Set(), fechas: new Set(), totes: 0, kilos: 0,
+    bandejas: 0, pulseras: new Set(), primero: '', ultimo: '' }).get(c);
+  for (const r of registros) {
+    const c = de(r.contratista);
+    c.trabajadores.add(claveDe(r));
+    c.fechas.add(r.fecha);
+    if (!c.primero || r.fecha < c.primero) c.primero = r.fecha;
+    if (r.fecha > c.ultimo) c.ultimo = r.fecha;
+    if (r.cultivo === 'cerezas') c.totes += r.cantidad;
+    else { c.kilos += r.kilos || 0; c.bandejas += r.cantidad; }
+  }
+  for (const i of ingresos) if (i.empleador) de(i.empleador).pulseras.add(i.cuerpo || cuerpoDe(i.rut));
+  const buscar = normalizar($('#c-buscar').value);
+  const todos = [...mapa.values()].sort((a, b) => b.trabajadores.size - a.trabajadores.size || a.nombre.localeCompare(b.nombre));
+  contratistasVisibles = todos.filter((c) => !buscar || normalizar(c.nombre).includes(buscar));
+  $('#c-aviso').textContent = registros.length || ingresos.length
+    ? `${fmt0.format(contratistasVisibles.length)} de ${fmt0.format(todos.length)} contratistas.` : 'Aún no hay datos.';
+  $('#c-tabla').innerHTML = `<thead><tr><th>Contratista</th><th class="num">Trabajadores</th><th class="num">Con pulsera</th><th class="num">Días</th>
+    <th>Primer día</th><th>Último día</th><th class="num">Totes cereza</th><th class="num">Kilos arándano</th><th class="num">Bandejas</th></tr></thead>
+    <tbody>${contratistasVisibles.map((c, n) => `<tr class="clicable" data-n="${n}" tabindex="0"><td>${esc(nombreContratista(c.nombre))}</td>
+      <td class="num">${fmt0.format(c.trabajadores.size)}</td><td class="num">${c.pulseras.size ? fmt0.format(c.pulseras.size) : ''}</td>
+      <td class="num">${c.fechas.size ? fmt0.format(c.fechas.size) : ''}</td><td>${c.primero ? fmtFecha(c.primero) : ''}</td><td>${c.ultimo ? fmtFecha(c.ultimo) : ''}</td>
+      <td class="num">${c.totes ? fmt0.format(c.totes) : ''}</td><td class="num">${c.kilos ? fmt2.format(r2(c.kilos)) : ''}</td>
+      <td class="num">${c.bandejas ? fmt0.format(c.bandejas) : ''}</td></tr>`).join('')}</tbody>`;
+}
+$('#c-buscar').addEventListener('input', renderContratistas);
+$('#c-filtros').addEventListener('submit', (e) => e.preventDefault());
+
+function verTrabajadoresDe(c) {
+  $('#t-contratista').value = [...$('#t-contratista').options].some((o) => o.value === c.nombre) ? c.nombre : '';
+  $('#t-buscar').value = '';
+  document.querySelector('.pestanas [data-vista="lista"]').click();
+  renderLista();
+}
+['click', 'contextmenu'].forEach((tipo) => $('#c-tabla').addEventListener(tipo, (e) => {
+  const c = contratistasVisibles[e.target.closest('tbody tr[data-n]')?.dataset.n];
+  if (!c) return;
+  e.preventDefault();
+  const items = [];
+  if (c.trabajadores.size) items.push({ t: 'Ver trabajadores', fn: () => verTrabajadoresDe(c) });
+  if (c.nombre !== SIN_ASIGNAR && c.fechas.size) {
+    items.push({ t: 'Renombrar', fn: () => abrirAccion('renombrar-contratista', c) });
+    items.push({ t: 'Eliminar contratista', peligro: true, fn: () => abrirAccion('eliminar-contratista', c) });
+  }
+  if (!items.length) items.push({ t: 'Solo tiene pulseras: edítalas en Registros de ingreso', fn: () => {} });
+  abrirMenu(e, items, nombreContratista(c.nombre));
+}));
+$('#c-tabla').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' && e.target.matches('tr[data-n]')) e.target.click();
+});
+
+// ---------- Historial de correcciones ----------
+function renderHistorial() {
+  const lista = [...correccionesActuales()].reverse();
+  $('#h-aviso').textContent = lista.length ? `${fmt0.format(lista.length)} cambio(s).` : 'Aún no hay correcciones ni eliminaciones.';
+  $('#h-tabla').innerHTML = lista.length ? `<thead><tr><th>Fecha</th><th>Usuario</th><th>Tipo</th><th>Sobre</th><th>Cambio</th><th>Aplica</th><th>Nota</th><th></th></tr></thead>
+    <tbody>${lista.map((c) => {
+      const sobre = c.tipo === 'contratista' ? nombreContratista(c.contratistaOrigen)
+        : [c.origen?.nombre, c.origen?.rut && `RUT ${c.origen.rut}`, (c.origen?.contratistas || []).join(', ')].filter(Boolean).join(' · ');
+      return `<tr><td>${esc(fmtFecha(String(c.creado).slice(0, 10)))} ${esc(String(c.creado).slice(11, 16))}</td>
+        <td>${esc(String(c.usuario || '').split('@')[0])}</td><td>${c.tipo === 'contratista' ? 'Contratista' : 'Trabajador'}</td>
+        <td class="envolver">${esc(sobre)}</td>
+        <td>${c.eliminar ? '<span class="etq eliminado">Eliminado</span>' : esc(textoCambios(c.cambios || {}, c))}</td>
+        <td>${c.desde ? `${fmtFecha(c.desde)} a ${fmtFecha(c.hasta)}` : 'Todos los días'}</td><td class="envolver">${esc(c.nota || '')}</td>
+        <td><button type="button" class="secundario chico" data-deshacer="${esc(c.id)}">Deshacer</button></td></tr>`;
+    }).join('')}</tbody>` : '';
+}
+$('#h-tabla').addEventListener('click', async (e) => {
+  const b = e.target.closest('[data-deshacer]');
+  if (!b || !confirm('¿Deshacer este cambio? Los registros vuelven a como estaban antes de él.')) return;
+  b.disabled = true;
+  try { await deleteDoc(doc(db, COL_CORRECCIONES, b.dataset.deshacer)); } catch (err) {
+    b.disabled = false;
+    alert(`No se pudo deshacer: ${err.message}`);
+  }
+});
+
+// ---------- Grabaciones de pulsera (marcas) ----------
+const maDlg = $('#marca');
+let marca = null;
+function abrirMarca(i) {
+  marca = i;
+  $('#ma-sub').textContent = `Grabada el ${fmtFecha(i.fecha)} ${i.hora || ''}${i.serie ? ` · pulsera ${i.serie}` : ''}`;
+  $('#ma-rut').value = i.rut || '';
+  $('#ma-nombre').value = i.nombre || '';
+  $('#ma-contratista').value = i.empleador || '';
+  $('#ma-error').textContent = '';
+  maDlg.showModal();
+  $('#ma-rut').focus();
+}
+$('#ma-cancelar').addEventListener('click', () => maDlg.close());
+$('#ma-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const error = (m) => { $('#ma-error').textContent = m; };
+  const r = leerRut($('#ma-rut').value);
+  if (!r) return error('RUT incompleto. Escríbelo con dígito verificador, por ejemplo 12345678-5.');
+  if (!r.valido) return error(`RUT no válido: el dígito verificador de ${r.cuerpo} es ${r.esperado}.`);
+  const empleador = mayus($('#ma-contratista').value);
+  if (!empleador) return error('Escribe el contratista.');
+  const cambios = { rut: r.texto, cuerpo: r.cuerpo, nombre: mayus($('#ma-nombre').value), empleador };
+  if (cambios.rut === marca.rut && cambios.nombre === (marca.nombre || '') && empleador === marca.empleador) return error('No hay cambios que guardar.');
+  $('#ma-guardar').disabled = true;
+  try {
+    await updateDoc(doc(db, COL_ENROLAMIENTOS, marca.id), {
+      ...cambios, editadoWeb: { antes: { rut: marca.rut || '', nombre: marca.nombre || '', empleador: marca.empleador || '' },
+        usuario: usuarioActual?.email || '', creado: new Date().toISOString() },
+    });
+    maDlg.close();
+  } catch (err) {
+    console.error(err);
+    error(`No se pudo guardar: ${err.message}`);
+  } finally {
+    $('#ma-guardar').disabled = false;
+  }
+});
+
+async function eliminarMarca(i) {
+  if (!confirm(`¿Eliminar la grabación de pulsera de ${i.nombre || i.rut} (${fmtFecha(i.fecha)} ${i.hora || ''})?\n\n`
+    + 'Desde esa fecha la pulsera deja de definir su contratista. Esto no se puede deshacer.')) return;
+  try { await deleteDoc(doc(db, COL_ENROLAMIENTOS, i.id)); } catch (err) {
+    alert(`No se pudo eliminar: ${err.message}`);
+  }
 }

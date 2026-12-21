@@ -27,6 +27,11 @@ Publicada en: **https://consultas-cosechas.web.app**
   (clic para filtrar, otro clic para quitar), también en Registros de ingreso.
   Muestra qué trabajadores tienen pulsera, y la pestaña **Registros de ingreso** lista cada grabación hecha
   con la app Enrolamiento (fecha, hora, contratista, nombre grabado), con resumen por día y Excel.
+  **Menús de acciones** (clic izquierdo o derecho en una fila): en Trabajadores, Ver ficha · Editar datos ·
+  **Eliminar trabajador**; en Registros de ingreso, Editar o **Eliminar grabación** de pulsera (no se puede
+  deshacer); en la pestaña **Contratistas** (resumen por contratista), Ver trabajadores · **Renombrar** ·
+  **Eliminar**. Eliminar y renombrar no tocan la planilla: se guardan como correcciones (todos los días o un
+  rango) que se aplican en Trabajadores y Pago, y se deshacen en la pestaña **Historial**.
 
 ## App Enrolamiento (Android)
 Código en `enrolamiento/` (Kotlin). Graba el RUT (`12345678-5`) en las pulseras NFC: se fija el contratista (empleador),
