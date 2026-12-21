@@ -1,0 +1,48 @@
+{
+  "project_info": {
+    "project_number": "326094503256",
+    "project_id": "consultas-cerezas",
+    "storage_bucket": "consultas-cerezas.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:326094503256:android:9fbcd974654c317ef3392d",
+        "android_client_info": {
+          "package_name": "cl.elalamo.enrolamiento"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDsVaF7eISbu7_mAxldMFUnyevC-K_hXKM"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:326094503256:android:57c823040bd25038f3392d",
+        "android_client_info": {
+          "package_name": "cl.elalamo.pesaje"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDsVaF7eISbu7_mAxldMFUnyevC-K_hXKM"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
