@@ -1,0 +1,240 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:orientation="vertical">
+
+    <!-- Encabezado -->
+    <LinearLayout
+        android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:background="@color/verde" android:gravity="center_vertical"
+        android:orientation="horizontal" android:paddingStart="16dp" android:paddingTop="10dp"
+        android:paddingEnd="4dp" android:paddingBottom="10dp">
+
+        <LinearLayout
+            android:layout_width="0dp" android:layout_height="wrap_content"
+            android:layout_weight="1" android:orientation="vertical">
+            <TextView
+                android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:text="@string/app_name" android:textColor="#FFFFFF"
+                android:textSize="20sp" android:textStyle="bold" />
+            <TextView
+                android:id="@+id/subtitulo"
+                android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:textColor="#D7EBDF" android:textSize="13sp" />
+        </LinearLayout>
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/salir"
+            style="@style/Widget.Material3.Button.TextButton"
+            android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:text="Salir" android:textColor="#FFFFFF" />
+    </LinearLayout>
+
+    <TextView
+        android:id="@+id/aviso"
+        android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:background="@color/ambar_claro" android:padding="12dp"
+        android:textColor="@color/ambar" android:textSize="14sp" android:visibility="gone" />
+
+    <ScrollView
+        android:layout_width="match_parent" android:layout_height="0dp"
+        android:layout_weight="1">
+
+        <LinearLayout
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:orientation="vertical" android:padding="16dp">
+
+            <!-- Balanza y peso -->
+            <com.google.android.material.card.MaterialCardView
+                style="@style/Tarjeta"
+                android:layout_width="match_parent" android:layout_height="wrap_content">
+                <LinearLayout
+                    android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:orientation="vertical">
+
+                    <LinearLayout
+                        android:layout_width="match_parent" android:layout_height="wrap_content"
+                        android:gravity="center_vertical" android:orientation="horizontal">
+                        <TextView
+                            android:id="@+id/balanzaEstado"
+                            android:layout_width="0dp" android:layout_height="wrap_content"
+                            android:layout_weight="1" android:text="Sin balanza elegida"
+                            android:textColor="@color/suave" android:textSize="14sp" />
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/elegirBalanza"
+                            style="@style/Widget.Material3.Button.TonalButton"
+                            android:layout_width="wrap_content" android:layout_height="wrap_content"
+                            android:text="Elegir balanza" />
+                    </LinearLayout>
+
+                    <TextView
+                        android:id="@+id/peso"
+                        android:layout_width="match_parent" android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp" android:gravity="center"
+                        android:text="— kg" android:textColor="@color/texto"
+                        android:textSize="56sp" android:textStyle="bold" />
+
+                    <TextView
+                        android:id="@+id/pesoDetalle"
+                        android:layout_width="match_parent" android:layout_height="wrap_content"
+                        android:gravity="center" android:textColor="@color/suave" android:textSize="14sp" />
+
+                    <TextView
+                        android:id="@+id/cruda"
+                        android:layout_width="match_parent" android:layout_height="wrap_content"
+                        android:layout_marginTop="4dp" android:fontFamily="monospace" android:gravity="center"
+                        android:textColor="@color/suave" android:textSize="11sp" />
+                </LinearLayout>
+            </com.google.android.material.card.MaterialCardView>
+
+            <!-- Estado de la marcación -->
+            <com.google.android.material.card.MaterialCardView
+                android:id="@+id/estadoCaja"
+                style="@style/Tarjeta"
+                android:layout_width="match_parent" android:layout_height="wrap_content">
+                <LinearLayout
+                    android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:orientation="vertical">
+                    <TextView
+                        android:id="@+id/estado"
+                        android:layout_width="match_parent" android:layout_height="wrap_content"
+                        android:textSize="20sp" android:textStyle="bold" />
+                    <TextView
+                        android:id="@+id/estadoDetalle"
+                        android:layout_width="match_parent" android:layout_height="wrap_content"
+                        android:layout_marginTop="4dp" android:textSize="15sp" />
+                </LinearLayout>
+            </com.google.android.material.card.MaterialCardView>
+
+            <!-- Hoy y envío -->
+            <com.google.android.material.card.MaterialCardView
+                style="@style/Tarjeta"
+                android:layout_width="match_parent" android:layout_height="wrap_content">
+                <LinearLayout
+                    android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:orientation="vertical">
+                    <TextView style="@style/Etiqueta"
+                        android:layout_width="wrap_content" android:layout_height="wrap_content"
+                        android:text="HOY" />
+                    <TextView
+                        android:id="@+id/resumenHoy"
+                        android:layout_width="match_parent" android:layout_height="wrap_content"
+                        android:textColor="@color/texto" android:textSize="16sp" android:textStyle="bold" />
+                    <TextView
+                        android:id="@+id/pendientes"
+                        android:layout_width="match_parent" android:layout_height="wrap_content"
+                        android:layout_marginTop="4dp" android:textColor="@color/suave" android:textSize="14sp" />
+                    <LinearLayout
+                        android:layout_width="match_parent" android:layout_height="wrap_content"
+                        android:layout_marginTop="10dp" android:orientation="horizontal">
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/enviar"
+                            android:layout_width="0dp" android:layout_height="wrap_content"
+                            android:layout_marginEnd="6dp" android:layout_weight="1"
+                            android:text="Enviar ahora" />
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/exportar"
+                            style="@style/Widget.Material3.Button.OutlinedButton"
+                            android:layout_width="0dp" android:layout_height="wrap_content"
+                            android:layout_marginStart="6dp" android:layout_weight="1"
+                            android:text="Exportar JSON" />
+                    </LinearLayout>
+                </LinearLayout>
+            </com.google.android.material.card.MaterialCardView>
+
+            <!-- Configuración -->
+            <com.google.android.material.card.MaterialCardView
+                style="@style/Tarjeta"
+                android:layout_width="match_parent" android:layout_height="wrap_content">
+                <LinearLayout
+                    android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:orientation="vertical">
+                    <TextView style="@style/Etiqueta"
+                        android:layout_width="wrap_content" android:layout_height="wrap_content"
+                        android:text="CONFIGURACIÓN" />
+
+                    <com.google.android.material.button.MaterialButtonToggleGroup
+                        android:id="@+id/fundo"
+                        android:layout_width="match_parent" android:layout_height="wrap_content"
+                        app:selectionRequired="true" app:singleSelection="true">
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/fundoCopihue"
+                            style="@style/Widget.Material3.Button.OutlinedButton"
+                            android:layout_width="0dp" android:layout_height="wrap_content"
+                            android:layout_weight="1" android:text="Copihue" />
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/fundoPapelucho"
+                            style="@style/Widget.Material3.Button.OutlinedButton"
+                            android:layout_width="0dp" android:layout_height="wrap_content"
+                            android:layout_weight="1" android:text="Papelucho" />
+                    </com.google.android.material.button.MaterialButtonToggleGroup>
+
+                    <com.google.android.material.button.MaterialButtonToggleGroup
+                        android:id="@+id/cultivo"
+                        android:layout_width="match_parent" android:layout_height="wrap_content"
+                        android:layout_marginTop="6dp"
+                        app:selectionRequired="true" app:singleSelection="true">
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/cultivoCerezas"
+                            style="@style/Widget.Material3.Button.OutlinedButton"
+                            android:layout_width="0dp" android:layout_height="wrap_content"
+                            android:layout_weight="1" android:text="Cerezas" />
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/cultivoArandanos"
+                            style="@style/Widget.Material3.Button.OutlinedButton"
+                            android:layout_width="0dp" android:layout_height="wrap_content"
+                            android:layout_weight="1" android:text="Arándanos" />
+                    </com.google.android.material.button.MaterialButtonToggleGroup>
+
+                    <LinearLayout
+                        android:layout_width="match_parent" android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp" android:orientation="horizontal">
+                        <com.google.android.material.textfield.TextInputLayout
+                            style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
+                            android:layout_width="0dp" android:layout_height="wrap_content"
+                            android:layout_marginEnd="6dp" android:layout_weight="1"
+                            android:hint="N° balanza">
+                            <com.google.android.material.textfield.TextInputEditText
+                                android:id="@+id/numeroBalanza"
+                                android:layout_width="match_parent" android:layout_height="wrap_content"
+                                android:inputType="textCapCharacters|textNoSuggestions" />
+                        </com.google.android.material.textfield.TextInputLayout>
+                        <com.google.android.material.textfield.TextInputLayout
+                            style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
+                            android:layout_width="0dp" android:layout_height="wrap_content"
+                            android:layout_marginStart="6dp" android:layout_weight="1"
+                            android:hint="Tara (kg)">
+                            <com.google.android.material.textfield.TextInputEditText
+                                android:id="@+id/tara"
+                                android:layout_width="match_parent" android:layout_height="wrap_content"
+                                android:inputType="numberDecimal" />
+                        </com.google.android.material.textfield.TextInputLayout>
+                    </LinearLayout>
+
+                    <TextView
+                        android:id="@+id/infoNombres"
+                        android:layout_width="match_parent" android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp" android:textColor="@color/suave" android:textSize="13sp" />
+                </LinearLayout>
+            </com.google.android.material.card.MaterialCardView>
+
+            <!-- Últimos pesajes -->
+            <com.google.android.material.card.MaterialCardView
+                style="@style/Tarjeta"
+                android:layout_width="match_parent" android:layout_height="wrap_content">
+                <LinearLayout
+                    android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:orientation="vertical">
+                    <TextView style="@style/Etiqueta"
+                        android:layout_width="wrap_content" android:layout_height="wrap_content"
+                        android:text="ÚLTIMOS PESAJES" />
+                    <LinearLayout
+                        android:id="@+id/recientes"
+                        android:layout_width="match_parent" android:layout_height="wrap_content"
+                        android:orientation="vertical" />
+                </LinearLayout>
+            </com.google.android.material.card.MaterialCardView>
+        </LinearLayout>
+    </ScrollView>
+</LinearLayout>
