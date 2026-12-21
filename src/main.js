@@ -8,7 +8,7 @@ import {
 import { calcularRango } from './rangos.js';
 import * as X from './excel.js';
 import { iniciarFicha, abrirFicha, olvidarDetalles } from './ficha.js';
-import { leerLotes, aRegistros, marcarImportados } from './pesaje.js';
+import { leerLotes, aRegistros, marcarImportados, escucharLotes } from './pesaje.js';
 import { iniciarRevision, abrirRevision } from './revision.js';
 
 const $ = (sel) => document.querySelector(sel);
@@ -84,7 +84,7 @@ async function iniciarApp() {
   const cargas = await listarCargas(1);
   const fecha = cargas[0]?.fecha || new Date().toISOString().slice(0, 10);
   dashListo = abrirDashboard();
-  importarPesajeAlAbrir();
+  escucharPesaje();
   if (rangoPagoElegido) return; // el usuario ya eligió fechas mientras cargaba
   $('#f-desde').value = fecha;
   $('#f-hasta').value = fecha;
@@ -526,24 +526,42 @@ async function importarLotes(lotes) {
 const textoImportacion = (t) => `<b>${fmtN.format(t.nuevos)}</b> nuevos, <b>${fmtN.format(t.actualizados)}</b> actualizados, ` +
   `${fmtN.format(t.sinCambios)} sin cambios en ${t.dias.size} día(s): ${[...t.dias].sort().map(fmtFecha).join(', ')}.`;
 
-/** Al abrir la app se importan solos los lotes nuevos o que el celular volvió a subir. */
-async function importarPesajeAlAbrir() {
-  if (importandoPesaje) return;
+// En vivo: al abrir la app y cada vez que un celular sube un lote, se importan
+// solos los lotes nuevos o que el celular volvió a subir.
+let escuchando = false;
+let otraVuelta = false;
+let esperaPesaje = null;
+function escucharPesaje() {
+  if (escuchando) return;
+  escuchando = true;
+  escucharLotes(() => {
+    clearTimeout(esperaPesaje);
+    esperaPesaje = setTimeout(importarPesajeEnVivo, 1500); // junta varios lotes seguidos
+  });
+}
+
+async function importarPesajeEnVivo() {
+  if (importandoPesaje) { otraVuelta = true; return; }
   importandoPesaje = true;
   try {
     lotesPesaje = await leerLotes();
     const pendientes = lotesPesaje.filter((l) => l.estado !== 'importado');
-    if (!pendientes.length) return;
+    if (!pendientes.length) {
+      if (!$('#tab-carga').hidden) renderPesajeTabla();
+      return;
+    }
     const t = await importarLotes(pendientes);
     const n = t.nuevos + t.actualizados;
+    const hora = new Date().toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit' });
     const aviso = $('#pesaje-aviso');
-    aviso.innerHTML = `📲 Se importaron ${fmtN.format(n)} registros de Pesaje (${pendientes.length} lote${pendientes.length === 1 ? '' : 's'}). <button type="button" class="enlace" data-cerrar>Cerrar</button>`;
+    aviso.innerHTML = `📲 ${hora}: se importaron ${fmtN.format(n)} registros de Pesaje (${pendientes.length} lote${pendientes.length === 1 ? '' : 's'}, ${[...t.dias].sort().map(fmtFecha).join(', ')}). <button type="button" class="enlace" data-cerrar>Cerrar</button>`;
     aviso.hidden = false;
     await refrescarTodo();
   } catch (err) {
     console.error('Pesaje:', err);
   } finally {
     importandoPesaje = false;
+    if (otraVuelta) { otraVuelta = false; importarPesajeEnVivo(); }
   }
 }
 $('#pesaje-aviso').addEventListener('click', (e) => { if (e.target.matches('[data-cerrar]')) $('#pesaje-aviso').hidden = true; });

@@ -48,7 +48,7 @@ Las dos apps comparten el mismo código (`app.html` + `src/`); el cultivo se tom
 
 La app Pesaje sube un documento por lote a `pesajes_lotes` (fundo, producto, fecha, dispositivo y `filas` con las claves compactas del detalle más `l` letra, `t` tara y `g` grupo de cuadrilla).
 
-- Al abrir `/{fundo}/{cultivo}` la web importa sola los lotes de ese fundo y cultivo que aún no importó (o que el celular volvió a subir) y muestra "Se importaron N registros de Pesaje".
+- **En vivo:** mientras `/{fundo}/{cultivo}` está abierta, la web escucha `pesajes_lotes` (onSnapshot) e importa sola, en segundos, los lotes de ese fundo y cultivo que aún no importó (o que el celular volvió a subir); también al abrirla. Muestra "hh:mm: se importaron N registros de Pesaje" y refresca Dashboard, Pago y Cargar archivo. La app Pesaje envía al tocar Enviar, al abrirse, al juntar 200 pendientes y cada ~15 min.
 - Los registros se combinan por número (`i`) con `guardarDia`, como un archivo del SGA; el archivo queda anotado como `Pesaje {dispositivo}`.
 - En **Cargar archivo → App Pesaje** está la lista de lotes con su estado (Pendiente, Cambiado, Importado), el botón **Importar desde Pesaje** y **Reimportar** por lote.
 - Lo importado se anota en `config/pesaje` (con prefijo del cultivo): borrar un día no vuelve a importar sus lotes solo; para eso está Reimportar.

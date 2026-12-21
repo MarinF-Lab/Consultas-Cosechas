@@ -7,7 +7,7 @@
 // La web los importa como si fueran un archivo del SGA: se combinan por
 // número de registro (i). En config/pesaje se anota qué lotes (y con qué ts)
 // ya se importaron, para no procesarlos de nuevo.
-import { collection, query, where, getDocs, doc, getDoc, setDoc } from 'firebase/firestore';
+import { collection, query, where, getDocs, doc, getDoc, setDoc, onSnapshot } from 'firebase/firestore';
 import { db } from './firebase.js';
 import { col, CULTIVO, FUNDO } from './cultivo.js';
 import { variedadDesdeProyecto } from './parser.js';
@@ -15,10 +15,14 @@ import { variedadDesdeProyecto } from './parser.js';
 export const COLECCION = 'pesajes_lotes';
 const refRegistro = () => doc(db, col('config'), 'pesaje');
 
+const consulta = () => query(collection(db, COLECCION), where('fundo', '==', FUNDO.id), where('producto', '==', CULTIVO.id));
+
+/** Avisa cada vez que un celular sube o cambia un lote de este fundo y cultivo (y una vez al empezar). */
+export const escucharLotes = (cb) => onSnapshot(consulta(), () => cb(), (err) => console.error('Pesaje en vivo:', err));
+
 /** Lotes del fundo y cultivo actuales, con su estado: pendiente, cambiado o importado. */
 export async function leerLotes() {
-  const q = query(collection(db, COLECCION), where('fundo', '==', FUNDO.id), where('producto', '==', CULTIVO.id));
-  const [snap, reg] = await Promise.all([getDocs(q), getDoc(refRegistro())]);
+  const [snap, reg] = await Promise.all([getDocs(consulta()), getDoc(refRegistro())]);
   const importados = reg.data()?.lotes || {};
   return snap.docs.map((d) => {
     const l = { id: d.id, ...d.data() };
