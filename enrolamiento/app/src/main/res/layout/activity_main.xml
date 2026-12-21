@@ -42,12 +42,17 @@
             android:id="@+id/modoGrabar"
             style="@style/Widget.Material3.Button.OutlinedButton"
             android:layout_width="0dp" android:layout_height="52dp"
-            android:layout_weight="1" android:text="Grabar pulseras" />
+            android:layout_weight="1" android:text="Grabar" />
         <com.google.android.material.button.MaterialButton
             android:id="@+id/modoLeer"
             style="@style/Widget.Material3.Button.OutlinedButton"
             android:layout_width="0dp" android:layout_height="52dp"
-            android:layout_weight="1" android:text="Leer pulsera" />
+            android:layout_weight="1" android:text="Leer" />
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/modoFormatear"
+            style="@style/Widget.Material3.Button.OutlinedButton"
+            android:layout_width="0dp" android:layout_height="52dp"
+            android:layout_weight="1.2" android:text="Formatear" />
     </com.google.android.material.button.MaterialButtonToggleGroup>
 
     <ScrollView
@@ -206,6 +211,53 @@
                             android:textColor="@color/texto" android:textSize="15sp" />
                     </LinearLayout>
                 </com.google.android.material.card.MaterialCardView>
+            </LinearLayout>
+
+            <!-- Formatear: borra el contenido de las pulseras -->
+            <LinearLayout
+                android:id="@+id/panelFormatear"
+                android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:orientation="vertical" android:visibility="gone">
+
+                <TextView
+                    android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:layout_marginBottom="12dp" android:background="@color/rojo"
+                    android:padding="14dp"
+                    android:text="⚠ ATENCIÓN: cada pulsera que acerques se BORRA. Pierde el RUT grabado y habrá que volver a grabarla."
+                    android:textColor="#FFFFFF" android:textSize="16sp" android:textStyle="bold" />
+
+                <com.google.android.material.card.MaterialCardView
+                    android:id="@+id/formateoCaja"
+                    style="@style/Tarjeta"
+                    android:layout_width="match_parent" android:layout_height="wrap_content">
+                    <LinearLayout
+                        android:layout_width="match_parent" android:layout_height="wrap_content"
+                        android:orientation="vertical">
+                        <TextView
+                            android:id="@+id/formateoTitulo"
+                            android:layout_width="match_parent" android:layout_height="wrap_content"
+                            android:text="Acerca la pulsera a borrar"
+                            android:textColor="@color/texto" android:textSize="22sp"
+                            android:textStyle="bold" />
+                        <TextView
+                            android:id="@+id/formateoDetalle"
+                            android:layout_width="match_parent" android:layout_height="wrap_content"
+                            android:layout_marginTop="6dp"
+                            android:text="Se lee lo que tiene, se borra y se comprueba que quedó vacía."
+                            android:textColor="@color/texto" android:textSize="15sp" />
+                    </LinearLayout>
+                </com.google.android.material.card.MaterialCardView>
+
+                <TextView
+                    android:id="@+id/contadorFormateo"
+                    android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:text="Borradas en esta sesión: 0"
+                    android:textColor="@color/suave" android:textSize="14sp" android:textStyle="bold" />
+
+                <LinearLayout
+                    android:id="@+id/recientesFormateo"
+                    android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp" android:orientation="vertical" />
             </LinearLayout>
         </LinearLayout>
     </ScrollView>

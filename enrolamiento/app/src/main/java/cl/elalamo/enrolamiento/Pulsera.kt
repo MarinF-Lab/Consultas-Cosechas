@@ -50,6 +50,31 @@ object Pulsera {
         }
     }
 
+    /**
+     * Borra el contenido: graba un mensaje NDEF vacío. Si la pulsera no tiene formato NDEF
+     * pero lo admite, la formatea vacía.
+     */
+    fun borrar(tag: Tag) {
+        val vacio = NdefMessage(arrayOf(NdefRecord(NdefRecord.TNF_EMPTY, null, null, null)))
+        conErrores {
+            val ndef = Ndef.get(tag)
+            if (ndef != null) {
+                ndef.use {
+                    it.connect()
+                    if (!it.isWritable) throw ErrorPulsera("La pulsera está bloqueada contra escritura: no se puede borrar.")
+                    it.writeNdefMessage(vacio)
+                }
+            } else {
+                val formateable = NdefFormatable.get(tag)
+                    ?: throw ErrorPulsera("Esta pulsera no es compatible: no admite formato NDEF.")
+                formateable.use {
+                    it.connect()
+                    it.format(vacio)
+                }
+            }
+        }
+    }
+
     private fun textoDe(r: NdefRecord): String? = when {
         r.tnf == NdefRecord.TNF_WELL_KNOWN && r.type.contentEquals(NdefRecord.RTD_TEXT) -> {
             val p = r.payload

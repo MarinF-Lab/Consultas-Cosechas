@@ -46,6 +46,8 @@ class MainActivity : AppCompatActivity(), NfcAdapter.ReaderCallback {
 
     @Volatile private var pedido: Pedido? = null
     @Volatile private var modoGrabar = true
+    @Volatile private var modoFormatear = false
+    private var borradas = 0
     @Volatile private var ultimaSerie = ""
     @Volatile private var ultimaVez = 0L
 
@@ -69,8 +71,10 @@ class MainActivity : AppCompatActivity(), NfcAdapter.ReaderCallback {
         b.modo.addOnButtonCheckedListener { _, id, marcado ->
             if (!marcado) return@addOnButtonCheckedListener
             modoGrabar = id == b.modoGrabar.id
+            modoFormatear = id == b.modoFormatear.id
             b.panelGrabar.visibility = if (modoGrabar) View.VISIBLE else View.GONE
-            b.panelLeer.visibility = if (modoGrabar) View.GONE else View.VISIBLE
+            b.panelLeer.visibility = if (id == b.modoLeer.id) View.VISIBLE else View.GONE
+            b.panelFormatear.visibility = if (modoFormatear) View.VISIBLE else View.GONE
         }
 
         b.empleador.setText(prefs.getString("empleador", ""))
@@ -211,6 +215,10 @@ class MainActivity : AppCompatActivity(), NfcAdapter.ReaderCallback {
         ultimaSerie = serie
         ultimaVez = ahora
 
+        if (modoFormatear) {
+            formatear(tag, serie)
+            return
+        }
         if (!modoGrabar) {
             val texto = try { Pulsera.leer(tag) } catch (e: ErrorPulsera) {
                 runOnUiThread { mostrarLectura(null, serie, e.message) }
@@ -282,6 +290,70 @@ class MainActivity : AppCompatActivity(), NfcAdapter.ReaderCallback {
         b.rut.requestFocus()
         val antes = anterior?.takeIf { Rut.desdeTexto(it) != p.rut }?.let { "\nAntes tenía: $it" }.orEmpty()
         estado(Tono.OK, "✓ Grabada: ${p.rut.conPuntos}", "${p.nombre} · ${p.empleador}$antes\nEscribe el siguiente RUT.")
+    }
+
+    // ---------- Formatear ----------
+
+    /** Lee lo que tiene la pulsera, la borra y comprueba que quedó vacía. */
+    private fun formatear(tag: Tag, serie: String) {
+        val anterior = try { Pulsera.leer(tag) } catch (e: ErrorPulsera) { null }
+        try {
+            Pulsera.borrar(tag)
+            val despues = Pulsera.leer(tag)
+            if (despues != null) throw ErrorPulsera("La comprobación falló: la pulsera aún tiene “$despues”. Vuelve a intentarlo.")
+        } catch (e: ErrorPulsera) {
+            ultimaSerie = ""   // permitir reintentar de inmediato
+            runOnUiThread {
+                vibrar(false)
+                colorearFormateo(Tono.ERROR)
+                b.formateoTitulo.text = "No se borró la pulsera"
+                b.formateoDetalle.text = e.message.orEmpty() + (anterior?.let { "\nContenido actual: $it" } ?: "")
+            }
+            return
+        }
+        runOnUiThread { borrada(anterior, serie) }
+    }
+
+    private fun borrada(anterior: String?, serie: String) {
+        vibrar(true)
+        val rut = Rut.desdeTexto(anterior)
+        val nombre = rut?.let { directorio?.buscar(it)?.nombre }.orEmpty()
+        val quien = when {
+            rut != null -> rut.conPuntos + if (nombre.isNotEmpty()) " · $nombre" else ""
+            anterior != null -> anterior
+            else -> "estaba vacía"
+        }
+        colorearFormateo(Tono.OK)
+        b.formateoTitulo.text = "✓ Borrada: $quien"
+        b.formateoDetalle.text = "Serie: $serie\nAcerca la siguiente pulsera."
+        borradas++
+        b.contadorFormateo.text = "Borradas en esta sesión: $borradas"
+        val ahora = LocalTime.now().format(DateTimeFormatter.ofPattern("HH:mm"))
+        b.recientesFormateo.addView(TextView(this).apply {
+            text = "$ahora · $quien"
+            textSize = 14f
+            setTextColor(ContextCompat.getColor(context, R.color.texto))
+            setPadding(0, 10, 0, 10)
+        }, 0)
+        // Registro de auditoría: con o sin señal, Firestore lo envía al reconectar.
+        db.collection(COLECCION_FORMATEOS).add(hashMapOf(
+            "rutAnterior" to rut?.texto,
+            "contenidoAnterior" to anterior,
+            "nombre" to nombre.ifEmpty { null },
+            "fecha" to LocalDate.now().toString(),
+            "hora" to ahora,
+            "ts" to FieldValue.serverTimestamp(),
+            "serie" to serie,
+            "fundo" to "copihue",
+            "usuario" to auth.currentUser?.email,
+            "dispositivo" to "${Build.MANUFACTURER} ${Build.MODEL}",
+        ))
+    }
+
+    private fun colorearFormateo(tono: Tono) {
+        b.formateoCaja.setCardBackgroundColor(ColorStateList.valueOf(ContextCompat.getColor(this, tono.fondo)))
+        b.formateoTitulo.setTextColor(ContextCompat.getColor(this, tono.texto))
+        b.formateoDetalle.setTextColor(ContextCompat.getColor(this, tono.texto))
     }
 
     private fun filaReciente(texto: String): TextView {
@@ -377,5 +449,6 @@ class MainActivity : AppCompatActivity(), NfcAdapter.ReaderCallback {
 
     companion object {
         const val COLECCION = "enrolamientos"
+        const val COLECCION_FORMATEOS = "formateos"
     }
 }
