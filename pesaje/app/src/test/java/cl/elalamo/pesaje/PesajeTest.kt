@@ -68,20 +68,37 @@ class CapturaTest {
 }
 
 class FormatoLoteTest {
-    @Test fun loteCompacto() {
-        fun p(rut: String, kg: Double, hora: String) = Pesaje(
-            rut = rut, nombre = "JUAN|PEREZ", kg = kg, tara = 0.5, fecha = "2026-12-21", hora = hora,
-            balanza = "17", fundo = "copihue", cultivo = "cerezas", usuario = "u"
-        )
-        val lote = Lote("abc_2026-12-21_1", listOf(p("1-9", 10.0, "08:00:00"), p("1-9", 5.26, "08:01:00"), p("2-7", 3.0, "08:02:00")))
+    private fun r(rut: String, q: Double, w: Double, id: Long) = Registro(
+        id = id, fecha = "2026-12-21", hora = "08:00:00", fundo = "copihue", producto = "arandanos",
+        proyecto = "Arandanos Legacy", variedad = "Legacy", cuartel = "12", letra = "A", rut = rut,
+        cosechero = "JUAN PEREZ", empleador = "CONTRATISTA", digitador = "ANA", digitadorRut = "1-9",
+        formato = "Bandeja Arandano", cantidad = q, pesoNeto = w, tara = 0.5, usuario = "u",
+    )
+
+    @Test fun loteConClavesDeLaWeb() {
+        val lote = Lote("abc_2026-12-21_1", listOf(r("1-9", 2.0, 10.0, 1), r("2-7", 1.0, 5.26, 2)))
         val d = FormatoLote.datos(lote, "abc", "equipo")
-        assertEquals(3, d["cantidad"])
-        assertEquals(18.26, d["totalKg"])
-        assertEquals("08:00:00", d["desde"])
-        assertEquals("08:02:00", d["hasta"])
-        assertEquals("08:00:00|1-9|10.00|0.50|JUAN PEREZ", (d["filas"] as List<*>)[0])
-        val r = (d["resumen"] as Map<*, *>)["1-9"] as Map<*, *>
-        assertEquals(2, r["c"])
-        assertEquals(15.26, r["kg"])
+        assertEquals(2, d["cantidad"])
+        assertEquals(3.0, d["totalCantidad"])
+        assertEquals(15.26, d["totalKg"])
+        val f = (d["filas"] as List<*>)[0] as Map<*, *>
+        assertEquals("abc-1", f["i"])
+        assertEquals("Arandanos Legacy", f["p"])
+        assertEquals("12", f["c"])
+        assertEquals("A", f["l"])
+        assertEquals(2.0, f["q"])
+        assertEquals(10.0, f["w"])
+        assertEquals("CONTRATISTA", f["e"])
+        assertEquals("ANA", f["d"])
+    }
+}
+
+class CatalogoTest {
+    @Test fun separarCuartelYLetra() {
+        assertEquals(Sector("12", "A", "Fuji"), Catalogo.separar("12-A", "Fuji"))
+        assertEquals(Sector("12", "B", "Fuji"), Catalogo.separar("12 b", "Fuji"))
+        assertEquals(Sector("3", "C", "Fuji"), Catalogo.separar("3C", "Fuji"))
+        assertEquals(Sector("7", "", "Fuji"), Catalogo.separar("7", "Fuji"))
+        assertEquals(Sector("Sector norte", "", "Fuji"), Catalogo.separar("Sector norte", "Fuji"))
     }
 }

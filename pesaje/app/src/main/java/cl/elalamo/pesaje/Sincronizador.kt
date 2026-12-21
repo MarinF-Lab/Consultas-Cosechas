@@ -21,47 +21,61 @@ import java.util.UUID
 import java.util.concurrent.TimeUnit
 
 /**
- * Documento de Firestore `pesajes_lotes/{id}` (formato v1):
- *  cabecera: v, dispositivo, equipo, usuario, fundo, cultivo, balanza, fecha, desde, hasta, cantidad, totalKg, ts
- *  filas:    ["HH:mm:ss|RUT|kgNeto|tara|NOMBRE", ...]   (Firestore no admite listas dentro de listas)
- *  resumen:  { "RUT": { n: NOMBRE, c: cantidad, kg: total } }
+ * Documento de Firestore `pesajes_lotes/{id}` (formato v2), uno por lote:
+ *  cabecera: v, dispositivo, equipo, usuario, fundo, producto, fecha, desde, hasta, cantidad (de registros),
+ *            totalCantidad, totalKg, ts
+ *  filas:    [{ i, h, p, v, c, r, n, d, f, q, w, e, l, t, g }]
+ *            Mismas claves que el detalle compacto de la web (datos.js): i=#, h=hora, p=proyecto,
+ *            v=variedad, c=cuartel, r=rut, n=cosechero, d=digitador, f=formato, q=cantidad,
+ *            w=peso neto, e=empleador. Extras: l=letra, t=tara, g=grupo de cuadrilla.
  */
 object FormatoLote {
     const val COLECCION = "pesajes_lotes"
     const val MAXIMO = 500
 
-    fun kg(x: Double) = String.format(Locale.US, "%.2f", x).toDouble()
+    fun redondear(x: Double, decimales: Int = 2): Double =
+        String.format(Locale.US, "%.${decimales}f", x).toDouble()
+
+    fun fila(r: Registro, dispositivo: String): Map<String, Any> = linkedMapOf(
+        "i" to "$dispositivo-${r.id}",
+        "h" to r.hora,
+        "p" to r.proyecto,
+        "v" to r.variedad,
+        "c" to r.cuartel,
+        "r" to r.rut,
+        "n" to r.cosechero,
+        "d" to r.digitador,
+        "f" to r.formato,
+        "q" to r.cantidad,
+        "w" to r.pesoNeto,
+        "e" to r.empleador,
+        "l" to r.letra,
+        "t" to r.tara,
+        "g" to r.grupo,
+    )
 
     fun datos(lote: Lote, dispositivo: String, equipo: String): Map<String, Any?> {
-        val ps = lote.pesajes
-        val primero = ps.first()
-        val resumen = LinkedHashMap<String, Map<String, Any>>()
-        for ((rut, grupo) in ps.groupBy { it.rut }) {
-            resumen[rut] = mapOf("n" to grupo.last().nombre, "c" to grupo.size, "kg" to kg(grupo.sumOf { it.kg }))
-        }
+        val rs = lote.registros
+        val primero = rs.first()
         return mapOf(
-            "v" to 1,
+            "v" to 2,
             "dispositivo" to dispositivo,
             "equipo" to equipo,
             "usuario" to primero.usuario,
             "fundo" to primero.fundo,
-            "cultivo" to primero.cultivo,
-            "balanza" to primero.balanza,
+            "producto" to primero.producto,
             "fecha" to primero.fecha,
-            "desde" to ps.first().hora,
-            "hasta" to ps.last().hora,
-            "cantidad" to ps.size,
-            "totalKg" to kg(ps.sumOf { it.kg }),
-            "filas" to ps.map { p ->
-                listOf(p.hora, p.rut, "%.2f".format(Locale.US, p.kg), "%.2f".format(Locale.US, p.tara), p.nombre.replace("|", " "))
-                    .joinToString("|")
-            },
-            "resumen" to resumen,
+            "desde" to rs.first().hora,
+            "hasta" to rs.last().hora,
+            "cantidad" to rs.size,
+            "totalCantidad" to redondear(rs.sumOf { it.cantidad }, 3),
+            "totalKg" to redondear(rs.sumOf { it.pesoNeto }),
+            "filas" to rs.map { fila(it, dispositivo) },
         )
     }
 }
 
-/** Envía los pesajes pendientes en lotes. Se ejecuta en segundo plano cuando hay señal. */
+/** Envía los registros pendientes en lotes. Se ejecuta en segundo plano cuando hay señal. */
 class Sincronizador(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, params) {
 
     override suspend fun doWork(): Result {

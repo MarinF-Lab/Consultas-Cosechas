@@ -11,4 +11,8 @@
     <color name="texto">#1F2937</color>
     <color name="suave">#6B7280</color>
     <color name="borde">#E2E6EA</color>
+    <color name="arandanos">#3B3F9E</color>
+    <color name="cerezas">#9B1B30</color>
+    <color name="manzanas">#C2410C</color>
+    <color name="uvas">#5B2A86</color>
 </resources>
