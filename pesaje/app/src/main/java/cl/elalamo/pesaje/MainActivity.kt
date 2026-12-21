@@ -354,13 +354,18 @@ class MainActivity : AppCompatActivity(), NfcAdapter.ReaderCallback {
             val persona = nombres.de(rut)
             Registro(
                 fecha = fecha, hora = hora, fundo = fundo().id, producto = p.id,
-                proyecto = "${p.proyecto} ${variedad()}", variedad = variedad(),
+                proyecto = listOf(p.proyecto, variedad(), catalogo.anio(fundo(), p, cuartel(), letra()))
+                    .filter { it.isNotEmpty() }.joinToString(" "),
+                variedad = variedad(),
                 cuartel = cuartel(), letra = letra(), rut = rut.texto,
                 cosechero = persona?.nombre.orEmpty(), empleador = persona?.empleador.orEmpty(),
                 digitador = digitador(), digitadorRut = digitadorRut(),
                 formato = formato().substringAfter(" - "),
-                cantidad = FormatoLote.redondear(total.toDouble() / n, 3),
-                pesoNeto = FormatoLote.redondear(pesoNeto / n),
+                cantidad = FormatoLote.redondear(total.toDouble() / n),
+                // Con balanza: el peso medido. Sin balanza: cantidad × kg del formato, como el SGA.
+                pesoNeto = FormatoLote.redondear(
+                    if (p.usaBalanza) pesoNeto / n else total.toDouble() / n * (Catalogo.kgFormato(formato()) ?: 0.0)
+                ),
                 tara = tara, balanza = if (p.usaBalanza) numeroBalanza() else "",
                 grupo = grupo, usuario = auth.currentUser?.email.orEmpty(),
             )
@@ -558,11 +563,12 @@ class MainActivity : AppCompatActivity(), NfcAdapter.ReaderCallback {
         val c = campo("Cuartel (ej. 12)", cuartel())
         val l = campo("Letra (opcional, ej. A)", "")
         val v = campo("Variedad", variedad()).apply { inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_WORDS }
+        val a = campo("Año de plantación (opcional, ej. 2015)", "").apply { inputType = InputType.TYPE_CLASS_NUMBER }
         MaterialAlertDialogBuilder(this)
             .setTitle("Agregar cuartel · ${producto().nombre}")
             .setView(caja)
             .setPositiveButton("Agregar") { _, _ ->
-                val s = Sector(c.text.toString().trim(), l.text.toString().trim().uppercase(), v.text.toString().trim())
+                val s = Sector(c.text.toString().trim(), l.text.toString().trim().uppercase(), v.text.toString().trim(), a.text.toString().trim())
                 if (s.cuartel.isEmpty() || s.variedad.isEmpty()) return@setPositiveButton
                 catalogo.agregarSector(fundo(), producto(), s)
                 prefs.edit().putString("cuartel", s.cuartel).putString("letra", s.letra).putString("variedad", s.variedad).apply()
@@ -573,7 +579,7 @@ class MainActivity : AppCompatActivity(), NfcAdapter.ReaderCallback {
     }
 
     private fun agregarFormato() {
-        val campo = EditText(this).apply { hint = "Ej. 9 - Bins Manzana"; inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_WORDS }
+        val campo = EditText(this).apply { hint = "Nombre y kg por unidad, ej. Bins 370"; inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_WORDS }
         val caja = LinearLayout(this).apply { setPadding(48, 16, 48, 0); addView(campo, LinearLayout.LayoutParams(-1, -2)) }
         MaterialAlertDialogBuilder(this)
             .setTitle("Nuevo formato · ${producto().nombre}")
@@ -603,7 +609,7 @@ class MainActivity : AppCompatActivity(), NfcAdapter.ReaderCallback {
             for (r in recientes) {
                 val prod = Producto.de(r.producto)
                 b.recientes.addView(fila(
-                    "${if (r.enviado) "✓" else "⏳"} ${r.hora.take(5)} · ${prod.nombre} · C${r.cuartel}${r.letra} · " +
+                    "${if (r.enviado) "✓" else "⏳"} ${r.hora.take(5)} · ${prod.nombre} · C ${r.cuartel}${r.letra} · " +
                         "${numero(r.cantidad)} ${prod.unidad.lowercase()}" +
                         (if (prod.usaBalanza) " · %.2f kg".format(Locale.US, r.pesoNeto) else "") +
                         " · ${r.rut} ${r.cosechero}",

@@ -27,7 +27,8 @@ import java.util.concurrent.TimeUnit
  *  filas:    [{ i, h, p, v, c, r, n, d, f, q, w, e, l, t, g }]
  *            Mismas claves que el detalle compacto de la web (datos.js): i=#, h=hora, p=proyecto,
  *            v=variedad, c=cuartel, r=rut, n=cosechero, d=digitador, f=formato, q=cantidad,
- *            w=peso neto, e=empleador. Extras: l=letra, t=tara, g=grupo de cuadrilla.
+ *            w=peso neto, e=empleador. Extras: l=letra (también va pegada al cuartel), t=tara,
+ *            g=grupo de cuadrilla. Cuartel, formato y proyecto con el mismo texto que el SGA.
  */
 object FormatoLote {
     const val COLECCION = "pesajes_lotes"
@@ -41,7 +42,7 @@ object FormatoLote {
         "h" to r.hora,
         "p" to r.proyecto,
         "v" to r.variedad,
-        "c" to r.cuartel,
+        "c" to r.cuartel + r.letra,   // como en el SGA: "19A"
         "r" to r.rut,
         "n" to r.cosechero,
         "d" to r.digitador,

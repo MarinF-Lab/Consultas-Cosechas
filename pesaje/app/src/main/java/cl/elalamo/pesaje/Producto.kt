@@ -16,16 +16,16 @@ enum class Producto(
     val cuadrilla: Boolean,       // varias pulseras; la cantidad se reparte en partes iguales
     val borrador: Boolean,
     val color: Int,
-    val formatos: List<String>,   // formatos predefinidos ("código - nombre")
+    val formatos: List<String>,   // formatos predefinidos; el número final son los kg por unidad ("Bins 370")
 ) {
     ARANDANOS("arandanos", "Arándanos", "arandanos_", "Arandanos", "Bandejas", true, false, false,
         R.color.arandanos, listOf("1 - Bandeja Arandano", "7 - Bandeja Exportacion")),
     CEREZAS("cerezas", "Cerezas", "", "Cerezo", "Totes", false, false, false,
         R.color.cerezas, listOf("4 - Bandeja Cereza")),
-    MANZANAS("manzanas", "Manzanas", "manzanas_", "Manzano", "Bins", false, true, true,
-        R.color.manzanas, emptyList()),
-    UVAS("uvas", "Uvas", "uvas_", "Uva", "Bins", false, true, true,
-        R.color.uvas, emptyList());
+    MANZANAS("manzanas", "Manzanas", "manzanas_", "Manzanos", "Bins", false, true, true,
+        R.color.manzanas, listOf("BINS JUGO 370")),
+    UVAS("uvas", "Uvas", "uvas_", "Vid", "Bins", false, true, true,
+        R.color.uvas, listOf("Bins 370"));
 
     val titulo get() = if (borrador) "$nombre (borrador)" else nombre
 

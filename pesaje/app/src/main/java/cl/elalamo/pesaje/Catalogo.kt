@@ -7,8 +7,11 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 
-/** Un cuartel con su letra identifica una variedad (en manzanas un cuartel tiene varias, una por letra). */
-data class Sector(val cuartel: String, val letra: String, val variedad: String)
+/**
+ * Un cuartel con su letra identifica una variedad (en manzanas un cuartel tiene varias, una por letra).
+ * [anio] es el año de plantación, que el SGA agrega al proyecto: "Vid Tintorera 2012".
+ */
+data class Sector(val cuartel: String, val letra: String, val variedad: String, val anio: String = "")
 
 /**
  * Cuarteles, letras, variedades y formatos de cada fundo y producto.
@@ -27,7 +30,7 @@ class Catalogo(ctx: Context) {
 
     private fun sectores(seccion: String, k: String): List<Sector> {
         val a = lista(seccion, k)
-        return (0 until a.length()).map { a.getJSONObject(it) }.map { Sector(it.getString("c"), it.getString("l"), it.getString("v")) }
+        return (0 until a.length()).map { a.getJSONObject(it) }.map { Sector(it.getString("c"), it.getString("l"), it.getString("v"), it.optString("a")) }
     }
 
     fun todos(fundo: Fundo, producto: Producto): List<Sector> =
@@ -43,12 +46,15 @@ class Catalogo(ctx: Context) {
     fun variedad(fundo: Fundo, producto: Producto, cuartel: String, letra: String): String? =
         todos(fundo, producto).firstOrNull { it.cuartel == cuartel && it.letra == letra }?.variedad
 
+    fun anio(fundo: Fundo, producto: Producto, cuartel: String, letra: String): String =
+        todos(fundo, producto).firstOrNull { it.cuartel == cuartel && it.letra == letra }?.anio.orEmpty()
+
     fun variedades(fundo: Fundo, producto: Producto) = todos(fundo, producto).map { it.variedad }.distinct().sorted()
 
     fun agregarSector(fundo: Fundo, producto: Producto, s: Sector) {
         val seccion = datos.optJSONObject("propios") ?: JSONObject().also { datos.put("propios", it) }
         val a = seccion.optJSONArray(clave(fundo, producto)) ?: JSONArray().also { seccion.put(clave(fundo, producto), it) }
-        a.put(JSONObject().put("c", s.cuartel).put("l", s.letra).put("v", s.variedad))
+        a.put(JSONObject().put("c", s.cuartel).put("l", s.letra).put("v", s.variedad).put("a", s.anio))
         guardar()
     }
 
@@ -97,6 +103,12 @@ class Catalogo(ctx: Context) {
             return if (m != null) Sector(m.groupValues[1].trim(), m.groupValues[2].uppercase(), variedad)
             else Sector(t, "", variedad)
         }
+
+        private val kgAlFinal = Regex("""(\d+(?:[.,]\d+)?)\s*(?:kg)?\s*$""", RegexOption.IGNORE_CASE)
+
+        /** Kilos por unidad del formato, tomados del número final del nombre: "Bins 370" → 370. */
+        fun kgFormato(formato: String): Double? =
+            kgAlFinal.find(formato.substringAfter(" - "))?.groupValues?.get(1)?.replace(',', '.')?.toDoubleOrNull()
 
         private fun ordenNatural(s: String) = s.takeWhile { it.isDigit() }.toIntOrNull() ?: Int.MAX_VALUE
     }

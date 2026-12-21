@@ -84,7 +84,7 @@ class FormatoLoteTest {
         val f = (d["filas"] as List<*>)[0] as Map<*, *>
         assertEquals("abc-1", f["i"])
         assertEquals("Arandanos Legacy", f["p"])
-        assertEquals("12", f["c"])
+        assertEquals("12A", f["c"])
         assertEquals("A", f["l"])
         assertEquals(2.0, f["q"])
         assertEquals(10.0, f["w"])
@@ -100,5 +100,12 @@ class CatalogoTest {
         assertEquals(Sector("3", "C", "Fuji"), Catalogo.separar("3C", "Fuji"))
         assertEquals(Sector("7", "", "Fuji"), Catalogo.separar("7", "Fuji"))
         assertEquals(Sector("Sector norte", "", "Fuji"), Catalogo.separar("Sector norte", "Fuji"))
+        assertEquals(Sector("19", "A", "Tintorera"), Catalogo.separar("19A", "Tintorera"))
+    }
+
+    @Test fun kilosDelFormato() {
+        assertEquals(370.0, Catalogo.kgFormato("Bins 370")!!, 1e-9)
+        assertEquals(370.0, Catalogo.kgFormato("BINS JUGO 370")!!, 1e-9)
+        assertEquals(null, Catalogo.kgFormato("4 - Bandeja Cereza"))
     }
 }
