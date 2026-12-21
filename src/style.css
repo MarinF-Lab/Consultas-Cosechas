@@ -279,3 +279,11 @@ table.entregas td, table.entregas th { padding: .3rem .6rem; }
 .d-grid > .d-card.d-levantada { position: fixed; z-index: 50; pointer-events: none; transform: none; animation: none; opacity: .95; box-shadow: 0 24px 50px -18px rgba(31,35,40,.5); }
 .d-hueco { border: 2px dashed var(--rojo); border-radius: 16px; background: var(--rojo-claro); }
 .d-medida { position: absolute; right: 36px; bottom: 8px; background: var(--rojo); color: #fff; font-size: .75rem; padding: 2px 8px; border-radius: 999px; pointer-events: none; }
+
+/* ---------- App Pesaje ---------- */
+.pesaje-aviso {
+  margin: .6rem auto 0; max-width: 1400px; padding: .55rem .9rem; border-radius: 8px;
+  background: #e7f5ec; color: #14532d; border: 1px solid #b7e1c4; font-size: .9rem;
+}
+button.enlace { background: none; border: 0; padding: 0 0 0 .5rem; color: inherit; text-decoration: underline; cursor: pointer; font: inherit; }
+#tabla-pesaje td .aviso { font-size: .75rem; }

@@ -126,6 +126,22 @@ export async function iniciarDashboard(contexto) {
   await recargar();
 }
 
+/** Tras importar datos (Pesaje): si se estaba viendo hasta el último día, se extiende al nuevo último. */
+export async function actualizarTemporada() {
+  if (!ctx) return;
+  const anteriorFin = temporada[temporada.length - 1];
+  temporada = (await leerStats()).map((d) => d.fecha);
+  const fin = temporada[temporada.length - 1];
+  if (fin && (!anteriorFin || filtro.hasta === anteriorFin) && fin > filtro.hasta) {
+    if (filtro.desde === anteriorFin) filtro.desde = fin; // vista "último día"
+    if (!anteriorFin) filtro.desde = temporada[0];
+    filtro.hasta = fin;
+    $('#d-desde').value = filtro.desde;
+    $('#d-hasta').value = filtro.hasta;
+  }
+  await recargar();
+}
+
 function conectarControles() {
   $('#d-filtros').addEventListener('submit', (e) => {
     e.preventDefault();

@@ -8,6 +8,7 @@ import {
 import { calcularRango } from './rangos.js';
 import * as X from './excel.js';
 import { iniciarFicha, abrirFicha, olvidarDetalles } from './ficha.js';
+import { leerLotes, aRegistros, marcarImportados } from './pesaje.js';
 
 const $ = (sel) => document.querySelector(sel);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -61,7 +62,7 @@ document.querySelectorAll('.tab').forEach((btn) => {
     document.querySelectorAll('.tab').forEach((b) => b.classList.toggle('activo', b === btn));
     btn.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'smooth' });
     document.querySelectorAll('.panel').forEach((p) => { p.hidden = p.id !== `tab-${btn.dataset.tab}`; });
-    if (btn.dataset.tab === 'carga') renderCargas();
+    if (btn.dataset.tab === 'carga') { renderCargas(); renderPesaje(); }
     if (btn.dataset.tab === 'dash') abrirDashboard();
     if (btn.dataset.tab === 'config') configLista?.then(renderConfig);
   });
@@ -72,7 +73,8 @@ async function iniciarApp() {
   await configLista;
   const cargas = await listarCargas(1);
   const fecha = cargas[0]?.fecha || new Date().toISOString().slice(0, 10);
-  abrirDashboard();
+  dashListo = abrirDashboard();
+  importarPesajeAlAbrir();
   if (rangoPagoElegido) return; // el usuario ya eligió fechas mientras cargaba
   $('#f-desde').value = fecha;
   $('#f-hasta').value = fecha;
@@ -82,6 +84,7 @@ async function iniciarApp() {
 
 // ---------- Dashboard (se carga bajo demanda) ----------
 let dashboard = null;
+let dashListo = null; // promesa: primera apertura del dashboard
 async function abrirDashboard() {
   try {
     dashboard ||= await import('./dashboard.js');
@@ -448,6 +451,133 @@ $('#btn-borrar-todo').addEventListener('click', async () => {
   const resp = prompt(`Se eliminarán TODOS los datos cargados (${fechas.length} días). La configuración de tarifas, feriados y pisos se mantiene.\n\nEscribe ELIMINAR para confirmar:`);
   if (resp === 'ELIMINAR') borrar(fechas, '(todos)');
   else if (resp !== null) $('#borrar-estado').textContent = 'Cancelado: no escribiste ELIMINAR.';
+});
+
+// ---------- App Pesaje ----------
+let lotesPesaje = [];
+let importandoPesaje = false;
+const ESTADO_LOTE = {
+  pendiente: '<span class="etiqueta alerta">Pendiente</span>',
+  cambiado: '<span class="etiqueta alerta">Cambiado</span>',
+  importado: '<span class="etiqueta">Importado</span>',
+};
+
+function logPesaje(html) {
+  $('#pesaje-estado').insertAdjacentHTML('beforeend', `<p>${html}</p>`);
+}
+
+/**
+ * Importa lotes de Pesaje: agrupa por fecha y celular y guarda cada grupo como
+ * una carga más (se combina por número de registro). Devuelve los totales.
+ */
+async function importarLotes(lotes) {
+  const tot = { nuevos: 0, actualizados: 0, sinCambios: 0, dias: new Set() };
+  if (!lotes.length) return tot;
+  config = await leerConfig();
+  const grupos = new Map();
+  for (const l of lotes) {
+    const k = `${l.fecha}|${l.dispositivo}`;
+    if (!grupos.has(k)) grupos.set(k, { fecha: l.fecha, dispositivo: l.dispositivo, regs: [] });
+    grupos.get(k).regs.push(...aRegistros(l));
+  }
+  const todos = [...grupos.values()].flatMap((g) => g.regs);
+  if (registrarVariedades(todos)) await guardarVariedades(config.variedades);
+  for (const g of [...grupos.values()].sort((a, b) => a.fecha.localeCompare(b.fecha))) {
+    if (!g.regs.length) continue;
+    const r = await guardarDia(g.fecha, g.regs, `Pesaje ${g.dispositivo}`);
+    tot.nuevos += r.nuevos; tot.actualizados += r.actualizados; tot.sinCambios += r.sinCambios;
+    tot.dias.add(g.fecha);
+  }
+  await marcarImportados(lotes);
+  olvidarDetalles();
+  return tot;
+}
+
+const textoImportacion = (t) => `<b>${fmtN.format(t.nuevos)}</b> nuevos, <b>${fmtN.format(t.actualizados)}</b> actualizados, ` +
+  `${fmtN.format(t.sinCambios)} sin cambios en ${t.dias.size} día(s): ${[...t.dias].sort().map(fmtFecha).join(', ')}.`;
+
+/** Al abrir la app se importan solos los lotes nuevos o que el celular volvió a subir. */
+async function importarPesajeAlAbrir() {
+  if (importandoPesaje) return;
+  importandoPesaje = true;
+  try {
+    lotesPesaje = await leerLotes();
+    const pendientes = lotesPesaje.filter((l) => l.estado !== 'importado');
+    if (!pendientes.length) return;
+    const t = await importarLotes(pendientes);
+    const n = t.nuevos + t.actualizados;
+    const aviso = $('#pesaje-aviso');
+    aviso.innerHTML = `📲 Se importaron ${fmtN.format(n)} registros de Pesaje (${pendientes.length} lote${pendientes.length === 1 ? '' : 's'}). <button type="button" class="enlace" data-cerrar>Cerrar</button>`;
+    aviso.hidden = false;
+    await refrescarTodo();
+  } catch (err) {
+    console.error('Pesaje:', err);
+  } finally {
+    importandoPesaje = false;
+  }
+}
+$('#pesaje-aviso').addEventListener('click', (e) => { if (e.target.matches('[data-cerrar]')) $('#pesaje-aviso').hidden = true; });
+
+async function refrescarTodo() {
+  lotesPesaje = await leerLotes();
+  if (!$('#tab-carga').hidden) { renderCargas(); renderPesajeTabla(); }
+  await dashListo;
+  if (dashboard) await dashboard.actualizarTemporada();
+  if (ultimoResultado) consultar();
+}
+
+async function renderPesaje() {
+  try {
+    lotesPesaje = await leerLotes();
+    renderPesajeTabla();
+  } catch (err) {
+    $('#tabla-pesaje').innerHTML = `<tbody><tr><td>❌ ${esc(err.message)}</td></tr></tbody>`;
+  }
+}
+
+function renderPesajeTabla() {
+  const pend = lotesPesaje.filter((l) => l.estado !== 'importado').length;
+  $('#btn-pesaje').textContent = pend ? `Importar desde Pesaje (${pend})` : 'Importar desde Pesaje';
+  $('#tabla-pesaje').innerHTML = `<thead><tr><th>Fecha</th><th>Lote</th><th>Celular</th><th>Usuario</th><th>Horario</th>
+    <th class="num">Registros</th><th class="num">Kilos</th><th>Estado</th><th></th></tr></thead><tbody>${
+    lotesPesaje.map((l) => `<tr><td>${fmtFecha(l.fecha)} ${diaSemana(l.fecha)}</td>
+      <td>${esc(l.id.split('_').pop())}</td><td>${esc(l.equipo || '')} <span class="aviso">${esc(l.dispositivo || '')}</span></td>
+      <td>${esc(l.usuario || '')}</td><td>${esc((l.desde || '').slice(0, 5))}–${esc((l.hasta || '').slice(0, 5))}</td>
+      <td class="num">${fmtN.format((l.filas || []).length)}</td><td class="num">${fmtN.format(l.totalKg || 0)}</td>
+      <td>${ESTADO_LOTE[l.estado]}${l.importadoEn ? ` <span class="aviso">${new Date(l.importadoEn).toLocaleString('es-CL')}</span>` : ''}</td>
+      <td><button type="button" class="secundario" data-reimportar="${esc(l.id)}">${l.estado === 'importado' ? 'Reimportar' : 'Importar'}</button></td></tr>`).join('')
+    || '<tr><td colspan="9">Aún no hay lotes de Pesaje para este fundo y cultivo.</td></tr>'}</tbody>`;
+}
+
+async function importarManual(lotes) {
+  if (importandoPesaje) return;
+  importandoPesaje = true;
+  $('#pesaje-estado').innerHTML = '';
+  try {
+    if (!lotes.length) { logPesaje('No hay lotes pendientes.'); return; }
+    logPesaje('Importando…');
+    const t = await importarLotes(lotes);
+    $('#pesaje-estado').innerHTML = '';
+    logPesaje(`✅ ${lotes.length} lote(s): ${textoImportacion(t)}`);
+    await refrescarTodo();
+    renderPesajeTabla();
+  } catch (err) {
+    console.error(err);
+    logPesaje(`❌ ${esc(err.message)}`);
+  } finally {
+    importandoPesaje = false;
+  }
+}
+
+$('#btn-pesaje').addEventListener('click', async () => {
+  lotesPesaje = await leerLotes();
+  importarManual(lotesPesaje.filter((l) => l.estado !== 'importado'));
+});
+$('#btn-pesaje-lista').addEventListener('click', renderPesaje);
+$('#tabla-pesaje').addEventListener('click', (e) => {
+  const id = e.target.closest('[data-reimportar]')?.dataset.reimportar;
+  const lote = lotesPesaje.find((l) => l.id === id);
+  if (lote) importarManual([lote]);
 });
 
 // ---------- Configuración ----------

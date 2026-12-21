@@ -1,0 +1,58 @@
+// Lotes de la app Pesaje (Android). Cada celular sube a Firestore
+// `pesajes_lotes/{dispositivo_fecha_n}` un documento por lote con cabecera
+// (fundo, producto, fecha, dispositivo, equipo, usuario, ts…) y `filas` con las
+// mismas claves compactas del detalle (datos.js) más l (letra), t (tara) y
+// g (grupo de cuadrilla).
+//
+// La web los importa como si fueran un archivo del SGA: se combinan por
+// número de registro (i). En config/pesaje se anota qué lotes (y con qué ts)
+// ya se importaron, para no procesarlos de nuevo.
+import { collection, query, where, getDocs, doc, getDoc, setDoc } from 'firebase/firestore';
+import { db } from './firebase.js';
+import { col, CULTIVO, FUNDO } from './cultivo.js';
+import { variedadDesdeProyecto } from './parser.js';
+
+export const COLECCION = 'pesajes_lotes';
+const refRegistro = () => doc(db, col('config'), 'pesaje');
+
+/** Lotes del fundo y cultivo actuales, con su estado: pendiente, cambiado o importado. */
+export async function leerLotes() {
+  const q = query(collection(db, COLECCION), where('fundo', '==', FUNDO.id), where('producto', '==', CULTIVO.id));
+  const [snap, reg] = await Promise.all([getDocs(q), getDoc(refRegistro())]);
+  const importados = reg.data()?.lotes || {};
+  return snap.docs.map((d) => {
+    const l = { id: d.id, ...d.data() };
+    l.tsSeg = l.ts?.seconds ?? 0;
+    const previo = importados[l.id];
+    l.estado = !previo ? 'pendiente' : previo.ts !== l.tsSeg ? 'cambiado' : 'importado';
+    l.importadoEn = previo?.en || null;
+    return l;
+  }).sort((a, b) => b.fecha.localeCompare(a.fecha) || a.id.localeCompare(b.id, 'es', { numeric: true }));
+}
+
+/** Filas de un lote → registros con la misma forma que los del SGA. */
+export const aRegistros = (lote) => (lote.filas || []).map((x) => ({
+  id: x.i,
+  fecha: lote.fecha,
+  hora: x.h || '',
+  proyecto: x.p || '',
+  variedad: x.p ? variedadDesdeProyecto(x.p) : (x.v || ''),
+  cuartel: x.c || '',
+  rut: x.r || '',
+  cosechero: x.n || '',
+  digitador: x.d || '',
+  formato: x.f || '',
+  cantidad: Number(x.q) || 0,
+  pesoNeto: Number(x.w) || 0,
+  empleador: x.e || '',
+  letra: x.l ?? null,
+  tara: x.t ?? null,
+  grupo: x.g ?? null,
+}));
+
+/** Anota los lotes como importados (con su ts, para detectar si el celular los vuelve a subir). */
+export function marcarImportados(lotes) {
+  const lotesReg = {};
+  for (const l of lotes) lotesReg[l.id] = { ts: l.tsSeg, filas: (l.filas || []).length, en: Date.now() };
+  return setDoc(refRegistro(), { lotes: lotesReg }, { merge: true });
+}

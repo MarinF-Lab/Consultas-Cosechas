@@ -241,6 +241,8 @@ const COLS_ENTREGA = [
   { t: 'Hora', v: (r) => (r.hora || '').slice(0, 5) },
   { t: 'Variedad', v: (r) => r.variedad },
   { t: 'Cuartel', v: (r) => r.cuartel },
+  { t: 'Cuadrilla', v: (r) => r.grupo || '', pesaje: true },
+  { t: 'Tara', n: true, kg: true, v: (r) => r.tara || 0, pesaje: true },
   { t: U.envase ? U.envase.nombre : 'Totes', n: true, v: (r) => r.cantidad || 0 },
   { t: 'Kg neto', n: true, kg: true, v: (r) => r.pesoNeto || 0 },
   { t: 'Digitador', v: (r) => r.digitador },
@@ -254,8 +256,10 @@ function filaEntregas(fecha, colspan) {
   else if (lista.error) contenido = `<p class="aviso">Error: ${esc(lista.error)}</p>`;
   else {
     const propias = lista.filter(entregaDelTrabajador);
-    contenido = `<table class="entregas"><thead><tr>${COLS_ENTREGA.map((c) => `<th class="${c.n ? 'num' : ''}">${c.t}</th>`).join('')}</tr></thead>
-      <tbody>${propias.map((r) => `<tr>${COLS_ENTREGA.map((c) => {
+    // Cuadrilla y tara solo existen en registros de la app Pesaje.
+    const cols = COLS_ENTREGA.filter((c) => !c.pesaje || propias.some((r) => r.grupo || r.tara));
+    contenido = `<table class="entregas"><thead><tr>${cols.map((c) => `<th class="${c.n ? 'num' : ''}">${c.t}</th>`).join('')}</tr></thead>
+      <tbody>${propias.map((r) => `<tr>${cols.map((c) => {
         const v = c.v(r);
         return `<td class="${c.n ? 'num' : ''}">${c.n ? (c.kg ? fmtKg.format(v) : fmtN.format(v)) : esc(v)}</td>`;
       }).join('')}</tr>`).join('')}</tbody></table>

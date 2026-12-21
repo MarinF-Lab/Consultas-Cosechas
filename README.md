@@ -44,6 +44,17 @@ versión nueva no se instala encima de la anterior (hay que desinstalar primero)
 Las dos apps comparten el mismo código (`app.html` + `src/`); el cultivo se toma de la ruta
 (en desarrollo también sirve `?fundo=papelucho&cultivo=arandanos`). Sus parámetros están en `src/cultivo.js`.
 
+## Importación desde la app Pesaje
+
+La app Pesaje sube un documento por lote a `pesajes_lotes` (fundo, producto, fecha, dispositivo y `filas` con las claves compactas del detalle más `l` letra, `t` tara y `g` grupo de cuadrilla).
+
+- Al abrir `/{fundo}/{cultivo}` la web importa sola los lotes de ese fundo y cultivo que aún no importó (o que el celular volvió a subir) y muestra "Se importaron N registros de Pesaje".
+- Los registros se combinan por número (`i`) con `guardarDia`, como un archivo del SGA; el archivo queda anotado como `Pesaje {dispositivo}`.
+- En **Cargar archivo → App Pesaje** está la lista de lotes con su estado (Pendiente, Cambiado, Importado), el botón **Importar desde Pesaje** y **Reimportar** por lote.
+- Lo importado se anota en `config/pesaje` (con prefijo del cultivo): borrar un día no vuelve a importar sus lotes solo; para eso está Reimportar.
+- La ficha muestra Cuadrilla y Tara en las entregas que vienen de Pesaje. El cálculo de pago no cambia.
+- Los números de registro de Pesaje (`dispositivo-n`) no coinciden con los del SGA: si se cargan ambos para el mismo día, se suman.
+
 ## Dashboard
 Indicadores con comparación contra el periodo anterior, cosecha por día y variedad, reparto por
 variedad, contratistas, top 15 trabajadores, ritmo por hora y calendario. Clic en la dona, en un

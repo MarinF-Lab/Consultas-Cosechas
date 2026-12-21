@@ -57,14 +57,25 @@ export async function guardarVariedades(variedades) {
 }
 
 // Fila compacta para el detalle (Firestore no admite arreglos anidados).
-const compactar = (r) => ({
-  i: r.id, h: r.hora, p: r.proyecto, v: r.variedad, c: r.cuartel, r: r.rut,
-  n: r.cosechero, d: r.digitador, f: r.formato, q: r.cantidad, w: r.pesoNeto, e: r.empleador,
-});
-const expandir = (fecha, x) => ({
-  id: x.i, fecha, hora: x.h, proyecto: x.p, variedad: x.v, cuartel: x.c, rut: x.r,
-  cosechero: x.n, digitador: x.d, formato: x.f, cantidad: x.q, pesoNeto: x.w, empleador: x.e,
-});
+// Los registros de la app Pesaje traen además letra (l), tara (t) y grupo de
+// cuadrilla (g); se guardan solo si vienen (Firestore no acepta undefined).
+const EXTRAS = [['l', 'letra'], ['t', 'tara'], ['g', 'grupo']];
+const compactar = (r) => {
+  const x = {
+    i: r.id, h: r.hora, p: r.proyecto, v: r.variedad, c: r.cuartel, r: r.rut,
+    n: r.cosechero, d: r.digitador, f: r.formato, q: r.cantidad, w: r.pesoNeto, e: r.empleador,
+  };
+  for (const [k, campo] of EXTRAS) if (r[campo] != null) x[k] = r[campo];
+  return x;
+};
+const expandir = (fecha, x) => {
+  const r = {
+    id: x.i, fecha, hora: x.h, proyecto: x.p, variedad: x.v, cuartel: x.c, rut: x.r,
+    cosechero: x.n, digitador: x.d, formato: x.f, cantidad: x.q, pesoNeto: x.w, empleador: x.e,
+  };
+  for (const [k, campo] of EXTRAS) if (x[k] != null) r[campo] = x[k];
+  return r;
+};
 const claveRegistro = (r) => r.id || `${r.fecha}|${r.hora}|${r.rut}|${r.cuartel}|${r.variedad}`;
 
 export async function leerDetalle(fecha, cultivo = CULTIVO) {

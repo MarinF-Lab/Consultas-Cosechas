@@ -20,6 +20,7 @@
       </nav>
     </header>
 
+    <p id="pesaje-aviso" class="pesaje-aviso" hidden></p>
     <main>
       <!-- Dashboard -->
       <section id="tab-dash" class="panel dash">
@@ -93,6 +94,16 @@
             <span>Arrastra aquí los archivos o haz clic para elegir</span>
           </label>
           <div id="carga-estado"></div>
+        </div>
+        <div class="tarjeta">
+          <h2>App Pesaje</h2>
+          <p>Lotes que los celulares con la app Pesaje subieron para <span data-cultivo>Cerezas</span>, <b data-fundo></b>. Se importan solos al abrir la app y se combinan por número de registro, igual que un archivo del SGA.</p>
+          <div class="acciones">
+            <button type="button" id="btn-pesaje">Importar desde Pesaje</button>
+            <button type="button" id="btn-pesaje-lista" class="secundario">Actualizar lista</button>
+          </div>
+          <div id="pesaje-estado"></div>
+          <div class="tabla-caja"><table id="tabla-pesaje"></table></div>
         </div>
         <div class="tarjeta">
           <h2>Días cargados</h2>
