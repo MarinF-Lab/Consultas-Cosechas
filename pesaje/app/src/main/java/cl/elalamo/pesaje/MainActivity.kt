@@ -95,6 +95,11 @@ class MainActivity : AppCompatActivity(), NfcAdapter.ReaderCallback {
             b.pendientes.text = "Enviando… (si no hay señal, se enviará al recuperarla)"
         }
         b.exportar.setOnClickListener { exportar() }
+        b.cabeceraRegistros.setOnClickListener {
+            val abrir = b.detalleRegistros.visibility != View.VISIBLE
+            b.detalleRegistros.visibility = if (abrir) View.VISIBLE else View.GONE
+            b.flechaRegistros.text = if (abrir) "Ocultar ▴" else "Ver registros ▾"
+        }
         b.agregarCuartel.setOnClickListener { agregarCuartel() }
         b.agregarFormato.setOnClickListener { agregarFormato() }
         b.menos.setOnClickListener { cambiarCantidad(-1) }
@@ -117,6 +122,7 @@ class MainActivity : AppCompatActivity(), NfcAdapter.ReaderCallback {
         b.tara.doAfterTextChanged { guardar("tara", it.toString().trim()) }
 
         Sincronizador.estado(this).observe(this) { refrescar() }
+        Sincronizador.estadoPeriodico(this).observe(this) { refrescar() }
         Sincronizador.programar(this)
         Sincronizador.enviarAhora(this)
 
@@ -542,16 +548,44 @@ class MainActivity : AppCompatActivity(), NfcAdapter.ReaderCallback {
             .setMessage(texto).setPositiveButton("Cerrar", null).show()
     }
 
+    /** Ranking del día con buscador por nombre o RUT. */
     private fun ranking() = lifecycleScope.launch {
         val p = producto()
         val filas = withContext(Dispatchers.IO) { almacen.porCosechero(LocalDate.now().toString(), fundo().id, p.id) }
             .sortedByDescending { if (p.usaBalanza) it.kg else it.cantidad }
-        val texto = if (filas.isEmpty()) "Sin registros hoy." else filas.take(30).mapIndexed { i, t ->
-            "${i + 1}. ${t.nombre.ifEmpty { t.clave }}: " +
-                if (p.usaBalanza) "%.2f kg".format(Locale.US, t.kg) else "${numero(t.cantidad)} ${p.unidad.lowercase()}"
-        }.joinToString("\n")
+        val lineas = filas.mapIndexed { i, t ->
+            "${i + 1}. ${t.nombre.ifEmpty { t.clave }}  ·  ${t.clave}\n     " +
+                (if (p.usaBalanza) "%.2f kg · ".format(Locale.US, t.kg) else "") +
+                "${numero(t.cantidad)} ${p.unidad.lowercase()} · ${t.registros} registros"
+        }
+        val buscador = EditText(this@MainActivity).apply {
+            hint = "Buscar nombre o RUT"
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS
+        }
+        val lista = TextView(this@MainActivity).apply {
+            textSize = 15f
+            setTextColor(ContextCompat.getColor(context, R.color.texto))
+            setPadding(0, 16, 0, 0)
+        }
+        fun filtrar(q: String) {
+            val t = q.trim().uppercase().replace(".", "")
+            val vistas = if (t.isEmpty()) lineas else lineas.filter { it.uppercase().replace(".", "").contains(t) }
+            lista.text = when {
+                filas.isEmpty() -> "Sin registros hoy."
+                vistas.isEmpty() -> "Nadie coincide con «$q»."
+                else -> vistas.joinToString("\n")
+            }
+        }
+        buscador.doAfterTextChanged { filtrar(it.toString()) }
+        filtrar("")
+        val caja = LinearLayout(this@MainActivity).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(48, 16, 48, 0)
+            addView(buscador, LinearLayout.LayoutParams(-1, -2))
+            addView(android.widget.ScrollView(context).apply { addView(lista) }, LinearLayout.LayoutParams(-1, -2))
+        }
         MaterialAlertDialogBuilder(this@MainActivity).setTitle("Ranking de hoy · ${p.nombre}")
-            .setMessage(texto).setPositiveButton("Cerrar", null).show()
+            .setView(caja).setPositiveButton("Cerrar", null).show()
     }
 
     private fun agregarCuartel() {
@@ -600,11 +634,12 @@ class MainActivity : AppCompatActivity(), NfcAdapter.ReaderCallback {
     private fun refrescar() {
         lifecycleScope.launch {
             val hoy = LocalDate.now().toString()
-            val (avance, pendientes, recientes) = withContext(Dispatchers.IO) {
-                Triple(almacen.cantidadDelDia(hoy), almacen.pendientes(), almacen.recientes(30))
-            }
-            b.contadores.text = "Avance: $avance\nxSync: $pendientes"
-            b.pendientes.text = if (pendientes == 0) "✓ Todo enviado" else "Pendientes de enviar: $pendientes"
+            val (avance, enviados) = withContext(Dispatchers.IO) { almacen.cantidadDelDia(hoy) to almacen.enviadosDelDia(hoy) }
+            val (pendientes, recientes) = withContext(Dispatchers.IO) { almacen.pendientes() to almacen.recientes(30) }
+            // xSync: cuántos de los registros de hoy ya llegaron al sistema.
+            b.contadores.text = "Avance: $avance\nxSync: $enviados/$avance"
+            b.pendientes.text = if (pendientes == 0) "✓ Todo enviado" else "⏳ $pendientes sin enviar"
+            b.pendientes.setTextColor(ContextCompat.getColor(this@MainActivity, if (pendientes == 0) R.color.verde else R.color.ambar))
             b.recientes.removeAllViews()
             for (r in recientes) {
                 val prod = Producto.de(r.producto)
