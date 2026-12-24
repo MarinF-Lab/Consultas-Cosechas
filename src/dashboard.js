@@ -203,7 +203,7 @@ const pasa = (x) => (!filtro.contratista || x.c === filtro.contratista) && (!fil
 function agregar(lista) {
   const r = {
     totes: 0, kg: 0, cant: 0, porDiaVar: {}, porVar: {}, porContr: {}, porHora: {}, porFecha: {},
-    trab: new Map(), trabDia: 0,
+    trab: new Map(), trabDia: 0, trabPorFecha: {},
   };
   for (const d of lista) {
     let totesDia = 0;
@@ -225,6 +225,7 @@ function agregar(lista) {
     }
     r.porFecha[d.fecha] = Math.round(totesDia * 100) / 100;
     r.trabDia += trabHoy.size;
+    r.trabPorFecha[d.fecha] = trabHoy.size;
   }
   r.totes = Math.round(r.totes * 100) / 100;
   return r;
@@ -454,6 +455,9 @@ function renderTop(a) {
 }
 
 function renderHora(a) {
+  const titulo = document.querySelector('[data-id="hora"] .d-titulo');
+  if (dias.length > 1) { titulo.textContent = 'Cosechadores por día'; renderCosechadores(a); return; }
+  titulo.textContent = 'Ritmo de cosecha por hora';
   const horas = Object.keys(a.porHora).sort();
   if (!horas.length) { grafico('#g-hora').clear(); return; }
   const min = Number(horas[0]);
@@ -484,6 +488,48 @@ function renderHora(a) {
         label: { formatter: `Tarifa horario desde ${ctx.config.horario.desde}`, color: TEXTO, position: 'insideEndTop' },
         data: [{ xAxis: desde }],
       } : undefined,
+    }],
+  }, { notMerge: true });
+}
+
+// Con varios días: cosechadores distintos por día (mismo estilo que el ritmo por hora).
+function renderCosechadores(a) {
+  const fechas = Object.keys(a.porFecha).sort();
+  if (!fechas.length) { grafico('#g-hora').clear(); return; }
+  const n = fechas.map((f) => a.trabPorFecha[f] || 0);
+  const prom = n.reduce((s, x) => s + x, 0) / n.length;
+  const etiqueta = (f) => f.slice(8, 10) + '-' + f.slice(5, 7);
+  grafico('#g-hora').setOption({
+    ...ANIM,
+    animationDuration: 1800,
+    grid: { left: 48, right: 16, top: 24, bottom: 28 },
+    tooltip: {
+      ...TOOLTIP, trigger: 'axis',
+      formatter: (x) => {
+        const f = fechas[x[0].dataIndex];
+        const c = x[0].value;
+        const porC = c ? (a.porFecha[f] || 0) / c : 0;
+        return `<b>${etiqueta(f)}-${f.slice(0, 4)}</b><br>${fmtN.format(c)} cosechadores<br>${fmt1.format(porC)} ${UNI} por cosechador`;
+      },
+    },
+    xAxis: { type: 'category', boundaryGap: false, data: fechas.map(etiqueta), ...EJE, axisLabel: { color: SUAVE }, splitLine: { show: false } },
+    yAxis: { ...EJE_VALOR, minInterval: 1 },
+    series: [{
+      type: 'line',
+      smooth: 0.45,
+      symbol: 'circle',
+      symbolSize: 9,
+      showSymbol: true,
+      lineStyle: { width: 3, color: RAMPA[5], shadowColor: SOMBRA(0.35), shadowBlur: 12, shadowOffsetY: 6 },
+      itemStyle: { color: RAMPA[5], borderColor: '#fff', borderWidth: 2 },
+      areaStyle: { color: degradado(alfa(RAMPA[4], 0.38), alfa(RAMPA[4], 0), false) },
+      data: n,
+      markLine: {
+        symbol: 'none',
+        lineStyle: { color: SUAVE, type: 'dashed', width: 1.5 },
+        label: { formatter: `Promedio ${fmt1.format(prom)}`, color: TEXTO, position: 'insideEndTop' },
+        data: [{ yAxis: prom }],
+      },
     }],
   }, { notMerge: true });
 }

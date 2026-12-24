@@ -85,6 +85,10 @@ tarjeta (⠿) a un espacio libre o sobre otra para intercambiarlas, cambiar tama
 botones Ancho / Alto / Mover, **Restablecer** y **Copiar distribución** (JSON). Se guarda en el navegador por
 fundo y cultivo. En celular se muestra en una columna.
 
+La tarjeta de ritmo muestra, con un solo día, la cosecha por hora; con varios días pasa a **Cosechadores por
+día** (cosechadores distintos de cada día, con su promedio y lo cosechado por cosechador en el tooltip),
+siguiendo los filtros de contratista y variedad.
+
 La tarjeta **Variedades por cuartel** es una tabla ordenable (cuartel, cada variedad, total) con % del cuartel
 y del total, y sigue los filtros generales. Usa `stats.cuar` de cada día en `cargas`; los días cargados
 antes se completan automáticamente la primera vez que se abre el dashboard.
