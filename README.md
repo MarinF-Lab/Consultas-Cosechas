@@ -90,8 +90,10 @@ y del total, y sigue los filtros generales. Usa `stats.cuar` de cada día en `ca
 antes se completan automáticamente la primera vez que se abre el dashboard.
 
 ## Exportar pagos
-**Exportar .xlsx** (en Pago) ofrece **Pago completo** (detalle con valores y hoja de tarifas) o **Solo cosecheros
-(sin valores)**: contratista, RUT y nombre de cada trabajador del periodo y filtros consultados.
+**Exportar .xlsx** (en Pago) abre una ventana para elegir libremente qué va en el archivo: columnas de
+trabajador (contratista, nombre, RUT, fecha), cantidades (por variedad, totales, normal/horario/festivo, días),
+valores en $ y, además, fila de totales, resumen arriba y hoja de tarifas. Atajos **Todo**, **Sin valores**
+(todo menos los $ y las tarifas) y **Solo nombres**. Recuerda la última elección por fundo y cultivo.
 
 ## Regla de pago
 - Cada variedad tiene tres tarifas (por tote o por kilo): **normal**, **horario** (desde una hora

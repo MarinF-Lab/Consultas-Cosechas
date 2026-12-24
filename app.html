@@ -182,6 +182,24 @@
   </dialog>
 
   <!-- Revisión de un día con SGA y Pesaje -->
+  <dialog id="exportar" aria-labelledby="exp-titulo">
+    <form id="exp-form" class="exp-caja" novalidate>
+      <h2 id="exp-titulo">Exportar .xlsx</h2>
+      <p class="aviso">Elige qué va en el archivo. Se exportan el periodo y los filtros consultados.</p>
+      <div class="exp-atajos">
+        <button type="button" class="secundario" data-atajo="todo">Todo</button>
+        <button type="button" class="secundario" data-atajo="sin-valores">Sin valores</button>
+        <button type="button" class="secundario" data-atajo="nombres">Solo nombres</button>
+      </div>
+      <div id="exp-grupos" class="exp-grupos"></div>
+      <p id="exp-error" class="exp-error" role="alert"></p>
+      <div class="exp-botones">
+        <button type="button" id="exp-cancelar" class="secundario">Cancelar</button>
+        <button type="submit">Exportar</button>
+      </div>
+    </form>
+  </dialog>
+
   <dialog id="revision" aria-labelledby="rev-titulo">
     <div class="ficha-caja">
       <header class="ficha-cab">

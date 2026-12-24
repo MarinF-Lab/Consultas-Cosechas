@@ -8,7 +8,6 @@ import {
 } from './datos.js';
 import { calcularRango } from './rangos.js';
 import * as X from './excel.js';
-import { abrirMenu } from './menu.js';
 import { iniciarFicha, abrirFicha, olvidarDetalles } from './ficha.js';
 import { leerLotes, aRegistros, marcarImportados, marcarEliminado, escucharLotes } from './pesaje.js';
 import { iniciarRevision, abrirRevision } from './revision.js';
@@ -248,47 +247,77 @@ function textoCambio(c) {
   return `${c.variedad} desde ${fmtFecha(c.desde).slice(0, 5)}: ${partes.join(', ')}`;
 }
 
-$('#btn-exportar').addEventListener('click', (e) => {
-  abrirMenu(e, [
-    { t: 'Pago completo', fn: exportarPago },
-    { t: 'Solo cosecheros (sin valores)', fn: exportarCosecheros },
-  ], 'Exportar .xlsx');
+// ---------- Exportar: ventana para elegir qué va en el archivo ----------
+const CLAVE_EXPORTAR = `exportar-pago-${FUNDO.id}-${U.id}`;
+const grupoDe = (c) => (c.$ ? 'valores' : c.n || c.t === 'Piso aplicado' ? 'cantidades' : 'trabajador');
+const GRUPOS_EXP = [['trabajador', 'Trabajador'], ['cantidades', 'Cantidades'], ['valores', 'Valores ($)']];
+const EXTRAS_EXP = [['totales', 'Fila de totales'], ['resumen', 'Resumen arriba (periodo y totales)'], ['tarifas', 'Hoja de tarifas']];
+// Se guarda lo que se desmarcó, así las columnas nuevas (variedades) salen marcadas.
+const leerEleccion = () => { try { return new Set(JSON.parse(localStorage.getItem(CLAVE_EXPORTAR)) || []); } catch { return new Set(); } };
+const expDlg = $('#exportar');
+
+$('#btn-exportar').addEventListener('click', () => {
+  const { variedades, porDia } = ultimoResultado;
+  const cols = columnasPago(variedades, porDia);
+  const fuera = leerEleccion();
+  const caja = (id, t, grupo) => `<label><input type="checkbox" data-col="${esc(id)}" data-grupo="${grupo}" ${fuera.has(id) ? '' : 'checked'} /> ${esc(t)}</label>`;
+  $('#exp-grupos').innerHTML = GRUPOS_EXP.map(([g, nombre]) => {
+    const deG = cols.filter((c) => grupoDe(c) === g);
+    return deG.length ? `<fieldset class="exp-grupo"><legend><label><input type="checkbox" data-todo="${g}" /> ${nombre}</label></legend>
+      ${deG.map((c) => caja(c.t, c.t, g)).join('')}</fieldset>` : '';
+  }).join('') + `<fieldset class="exp-grupo"><legend>Además</legend>${EXTRAS_EXP.map(([k, t]) => caja(`extra:${k}`, t, 'extra')).join('')}</fieldset>`;
+  actualizarGruposExp();
+  $('#exp-error').textContent = '';
+  expDlg.showModal();
 });
 
-/** Listado de cosecheros del periodo y filtros actuales: contratista, RUT y nombre, sin valores. */
-async function exportarCosecheros() {
-  const { desde, hasta } = ultimoResultado;
-  const vistos = new Map();
-  for (const f of filasFiltradas()) {
-    const k = `${f.contratista}|${f.trabajador}|${f.rut}`;
-    if (!vistos.has(k)) vistos.set(k, f);
+function actualizarGruposExp() {
+  for (const [g] of GRUPOS_EXP) {
+    const todo = expDlg.querySelector(`[data-todo="${g}"]`);
+    if (!todo) continue;
+    const cs = [...expDlg.querySelectorAll(`[data-col][data-grupo="${g}"]`)];
+    const n = cs.filter((c) => c.checked).length;
+    todo.checked = n === cs.length;
+    todo.indeterminate = n > 0 && n < cs.length;
   }
-  const lista = [...vistos.values()].sort((a, b) => a.contratista.localeCompare(b.contratista) || a.trabajador.localeCompare(b.trabajador));
-  const cabecera = [
-    X.titulo(`Cosecheros — ${U.nombre} · Fundo ${FUNDO.nombre}`, 3),
-    ...X.bloque([
-      ['Periodo', `${fmtFecha(desde)} a ${fmtFecha(hasta)}`],
-      ['Contratista', $('#f-contratista').value || 'Todos'],
-      ['Cosecheros', lista.length],
-    ]),
-    X.filaVacia(),
-  ];
-  const datos = [
-    ...cabecera,
-    X.encabezado(['Contratista', 'RUT', 'Nombre']),
-    ...lista.map((f, i) => X.fila([f.contratista, f.rut || '', f.trabajador], {
-      zebra: i % 2 === 1, estilo: f.trabajador === SIN_ASIGNAR ? { backgroundColor: '#fff3d6' } : {},
-    })),
-  ];
-  const nombre = `cosecheros_${FUNDO.id}_${U.id}_${desde}${desde !== hasta ? `_${hasta}` : ''}.xlsx`;
-  await X.guardar([{ sheet: 'Cosecheros', data: datos, stickyRowsCount: cabecera.length + 1, showGridLines: false,
-    columns: X.anchos([34, 14, 40]) }], nombre);
 }
+expDlg.addEventListener('change', (e) => {
+  const g = e.target.dataset.todo;
+  if (g) expDlg.querySelectorAll(`[data-col][data-grupo="${g}"]`).forEach((c) => { c.checked = e.target.checked; });
+  actualizarGruposExp();
+});
+expDlg.querySelectorAll('[data-atajo]').forEach((b) => b.addEventListener('click', () => {
+  const at = b.dataset.atajo;
+  expDlg.querySelectorAll('[data-col]').forEach((c) => {
+    const id = c.dataset.col;
+    const g = c.dataset.grupo;
+    c.checked = at === 'todo'
+      || (at === 'sin-valores' && g !== 'valores' && id !== 'extra:tarifas')
+      || (at === 'nombres' && ['Contratista', 'Trabajador', 'RUT'].includes(id));
+  });
+  actualizarGruposExp();
+}));
+$('#exp-cancelar').addEventListener('click', () => expDlg.close());
+$('#exp-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const cajas = [...expDlg.querySelectorAll('[data-col]')];
+  const elegidas = new Set(cajas.filter((c) => c.checked).map((c) => c.dataset.col));
+  if (![...elegidas].some((id) => !id.startsWith('extra:'))) { $('#exp-error').textContent = 'Marca al menos una columna.'; return; }
+  localStorage.setItem(CLAVE_EXPORTAR, JSON.stringify(cajas.filter((c) => !c.checked).map((c) => c.dataset.col)));
+  expDlg.close();
+  await exportarPago(elegidas);
+});
 
-async function exportarPago() {
+async function exportarPago(elegidas) {
   const { variedades, porDia, desde, hasta } = ultimoResultado;
-  const filas = filasFiltradas();
-  const cols = columnasPago(variedades, porDia);
+  const cols = columnasPago(variedades, porDia).filter((c) => elegidas.has(c.t));
+  const conValores = cols.some((c) => c.$);
+  let filas = filasFiltradas();
+  // Sin columnas numéricas (p. ej. solo nombres) se deja una fila por persona.
+  if (!cols.some((c) => c.n)) {
+    const vistas = new Set();
+    filas = filas.filter((f) => { const k = cols.map((c) => c.v(f)).join('|'); return !vistas.has(k) && vistas.add(k); });
+  }
   const suma = (fn) => filas.reduce((s, f) => s + fn(f), 0);
   const formato = (c) => (c.$ ? X.FORMATO.pesos : ['Días', 'Días c/piso', U.envase?.nombre].includes(c.t) ? X.FORMATO.entero : X.FORMATO.unidad);
   const valor = (c, f) => {
@@ -297,17 +326,20 @@ async function exportarPago() {
   };
   const primeraNum = cols.findIndex((c) => c.n);
   const trabajadores = new Set(filas.filter((f) => f.trabajador !== SIN_ASIGNAR).map((f) => `${f.contratista}|${f.trabajador}|${f.rut}`)).size;
-  const cabecera = [
-    X.titulo(`Pago de cosecha por trabajador — ${U.nombre} · Fundo ${FUNDO.nombre}`, cols.length),
-    ...X.bloque([
-      ['Periodo', `${fmtFecha(desde)} a ${fmtFecha(hasta)}`],
-      ['Contratista', $('#f-contratista').value || 'Todos'],
-      [`Total ${U.unidad}`, redondear(suma((f) => f.totalTotes)), X.FORMATO.unidad],
+  const resumen = [
+    ['Periodo', `${fmtFecha(desde)} a ${fmtFecha(hasta)}`],
+    ['Contratista', $('#f-contratista').value || 'Todos'],
+    [`Total ${U.unidad}`, redondear(suma((f) => f.totalTotes)), X.FORMATO.unidad],
+    ['Trabajadores', trabajadores],
+    ...(conValores ? [
       ['Total a pagar', Math.round(suma((f) => f.pagoTotal)), X.FORMATO.pesos],
       ['Ajuste por piso', Math.round(suma((f) => f.ajustePiso)), X.FORMATO.pesos],
-      ['Trabajadores', trabajadores],
-    ], [1, 1, 2, 2]),
-    X.filaVacia(),
+    ] : []),
+  ];
+  const titulo = conValores ? 'Pago de cosecha por trabajador' : cols.some((c) => c.n) ? 'Cosecha por trabajador' : 'Cosecheros';
+  const cabecera = [
+    X.titulo(`${titulo} — ${U.nombre} · Fundo ${FUNDO.nombre}`, Math.max(cols.length, 4)),
+    ...(elegidas.has('extra:resumen') ? [...X.bloque(resumen, cols.length >= 6 ? [1, 1, 2, 2] : [1, 1, 1, 1]), X.filaVacia()] : []),
   ];
   const datos = [
     ...cabecera,
@@ -315,12 +347,12 @@ async function exportarPago() {
     ...filas.map((f, i) => X.fila(cols.map((c) => ({ v: valor(c, f), f: c.n ? formato(c) : undefined })), {
       zebra: i % 2 === 1, estilo: f.trabajador === SIN_ASIGNAR ? { backgroundColor: '#fff3d6' } : {},
     })),
-    X.fila(cols.map((c, i) => {
+    ...(!elegidas.has('extra:totales') ? [] : [X.fila(cols.map((c, i) => {
       if (i === 0) return 'Total';
       if (i < primeraNum || !c.n || ['Días', 'Días c/piso'].includes(c.t)) return '';
       const s = suma(c.v);
       return { v: c.$ ? Math.round(s) : redondear(s), f: formato(c) };
-    }), { total: true }),
+    }), { total: true })]),
   ];
 
   // Hoja de tarifas usadas
@@ -346,13 +378,13 @@ async function exportarPago() {
     ] : []),
   ];
 
-  const nombre = `pago_${FUNDO.id}_${U.id}_${desde}${desde !== hasta ? `_${hasta}` : ''}.xlsx`;
+  const nombre = `${conValores ? 'pago' : cols.some((c) => c.n) ? 'cosecha' : 'cosecheros'}_${FUNDO.id}_${U.id}_${desde}${desde !== hasta ? `_${hasta}` : ''}.xlsx`;
   await X.guardar([
     {
-      sheet: 'Pago', data: datos, stickyRowsCount: cabecera.length + 1, showGridLines: false,
+      sheet: conValores ? 'Pago' : cols.some((c) => c.n) ? 'Cosecha' : 'Cosecheros', data: datos, stickyRowsCount: cabecera.length + 1, showGridLines: false,
       columns: X.anchos(cols.map((c) => (c.t === 'Fecha' ? 13 : c.t === 'RUT' ? 13 : c.t === 'Piso aplicado' ? 9 : c.n ? (c.$ ? 14 : 11) : 30))),
     },
-    { sheet: 'Tarifas', data: tarifas, showGridLines: false, columns: X.anchos([22, 18, 14, 14, 16]) },
+    ...(elegidas.has('extra:tarifas') ? [{ sheet: 'Tarifas', data: tarifas, showGridLines: false, columns: X.anchos([22, 18, 14, 14, 16]) }] : []),
   ], nombre);
 }
 
