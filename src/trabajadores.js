@@ -5,7 +5,7 @@ import { calcularPagoDia, SIN_ASIGNAR } from './calculo.js';
 import { leerConfig, leerDias, leerDetalle } from './datos.js';
 import * as X from './excel.js';
 import { addDoc, collection, deleteDoc, doc, serverTimestamp, updateDoc } from 'firebase/firestore';
-import { abrirMenu } from './menu.js';
+import { abrirMenu, alMenu } from './menu.js';
 import { db } from './firebase.js';
 import {
   alCambiarAjustes, ajustarEntregas, ajustarResumen, claveDe, correccionesActuales, cuerpoDe, ingresosActuales, leerRut,
@@ -315,12 +315,11 @@ function menuTrabajador(e, t) {
   }
   abrirMenu(e, items, `${t.nombre}${t.rut ? ` · ${t.rut}` : ''}`);
 }
-['click', 'contextmenu'].forEach((tipo) => $('#t-tabla').addEventListener(tipo, (e) => {
+$('#t-tabla').addEventListener('click', (e) => {
   const t = visibles[e.target.closest('tbody tr[data-i]')?.dataset.i];
-  if (!t) return;
-  e.preventDefault();
-  menuTrabajador(e, t);
-}));
+  if (t) abrirFicha(t);
+});
+alMenu($('#t-tabla'), 'tbody tr[data-i]', (e, tr) => { const t = visibles[tr.dataset.i]; if (t) menuTrabajador(e, t); });
 $('#t-tabla').addEventListener('keydown', (e) => {
   if (e.key === 'Enter' && e.target.matches('tr[data-i]')) e.target.click();
 });
@@ -795,16 +794,19 @@ function renderIngresos() {
   $('#i-exportar').disabled = !ingresosVisibles.length;
 }
 
-['click', 'contextmenu'].forEach((tipo) => $('#i-tabla').addEventListener(tipo, (e) => {
+$('#i-tabla').addEventListener('click', (e) => {
   const x = ingresosVisibles[e.target.closest('tbody tr[data-n]')?.dataset.n];
+  if (x?.t) abrirFicha(x.t);
+});
+alMenu($('#i-tabla'), 'tbody tr[data-n]', (e, tr) => {
+  const x = ingresosVisibles[tr.dataset.n];
   if (!x) return;
-  e.preventDefault();
   abrirMenu(e, [
     ...(x.t ? [{ t: 'Ver ficha', fn: () => abrirFicha(x.t) }] : []),
     { t: 'Editar grabación', fn: () => abrirMarca(x.i) },
     { t: 'Eliminar grabación', peligro: true, fn: () => eliminarMarca(x.i) },
   ], `${x.i.nombre || x.i.rut} · ${fmtFecha(x.i.fecha)} ${x.i.hora || ''}`);
-}));
+});
 $('#i-tabla').addEventListener('keydown', (e) => {
   if (e.key === 'Enter' && e.target.matches('tr[data-n]')) e.target.click();
 });
@@ -1090,10 +1092,13 @@ function verTrabajadoresDe(c) {
   document.querySelector('.pestanas [data-vista="lista"]').click();
   renderLista();
 }
-['click', 'contextmenu'].forEach((tipo) => $('#c-tabla').addEventListener(tipo, (e) => {
+$('#c-tabla').addEventListener('click', (e) => {
   const c = contratistasVisibles[e.target.closest('tbody tr[data-n]')?.dataset.n];
+  if (c?.trabajadores.size) verTrabajadoresDe(c);
+});
+alMenu($('#c-tabla'), 'tbody tr[data-n]', (e, tr) => {
+  const c = contratistasVisibles[tr.dataset.n];
   if (!c) return;
-  e.preventDefault();
   const items = [];
   if (c.trabajadores.size) items.push({ t: 'Ver trabajadores', fn: () => verTrabajadoresDe(c) });
   if (c.nombre !== SIN_ASIGNAR && c.fechas.size) {
@@ -1102,7 +1107,7 @@ function verTrabajadoresDe(c) {
   }
   if (!items.length) items.push({ t: 'Solo tiene pulseras: edítalas en Registros de ingreso', fn: () => {} });
   abrirMenu(e, items, nombreContratista(c.nombre));
-}));
+});
 $('#c-tabla').addEventListener('keydown', (e) => {
   if (e.key === 'Enter' && e.target.matches('tr[data-n]')) e.target.click();
 });

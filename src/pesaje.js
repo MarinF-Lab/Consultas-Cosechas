@@ -28,7 +28,8 @@ export async function leerLotes() {
     const l = { id: d.id, ...d.data() };
     l.tsSeg = l.ts?.seconds ?? 0;
     const previo = importados[l.id];
-    l.estado = !previo ? 'pendiente' : previo.ts !== l.tsSeg ? 'cambiado' : 'importado';
+    // Un lote eliminado en la web no vuelve a entrar solo, aunque el celular lo reenvíe.
+    l.estado = !previo ? 'pendiente' : previo.eliminado ? 'eliminado' : previo.ts !== l.tsSeg ? 'cambiado' : 'importado';
     l.importadoEn = previo?.en || null;
     return l;
   }).sort((a, b) => b.fecha.localeCompare(a.fecha) || a.id.localeCompare(b.id, 'es', { numeric: true }));
@@ -60,6 +61,11 @@ export const aRegistros = (lote) => (lote.filas || []).map((x) => ({
 /** Anota los lotes como importados (con su ts, para detectar si el celular los vuelve a subir). */
 export function marcarImportados(lotes) {
   const lotesReg = {};
-  for (const l of lotes) lotesReg[l.id] = { ts: l.tsSeg, filas: (l.filas || []).length, en: Date.now() };
+  for (const l of lotes) lotesReg[l.id] = { ts: l.tsSeg, filas: (l.filas || []).length, en: Date.now(), eliminado: false };
   return setDoc(refRegistro(), { lotes: lotesReg }, { merge: true });
+}
+
+/** Anota un lote como eliminado: sus registros se quitaron del día y no se reimporta solo. */
+export function marcarEliminado(lote) {
+  return setDoc(refRegistro(), { lotes: { [lote.id]: { ts: lote.tsSeg, filas: (lote.filas || []).length, en: Date.now(), eliminado: true } } }, { merge: true });
 }

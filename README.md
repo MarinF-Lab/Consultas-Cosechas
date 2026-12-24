@@ -27,7 +27,7 @@ Publicada en: **https://consultas-cosechas.web.app**
   (clic para filtrar, otro clic para quitar), también en Registros de ingreso.
   Muestra qué trabajadores tienen pulsera, y la pestaña **Registros de ingreso** lista cada grabación hecha
   con la app Enrolamiento (fecha, hora, contratista, nombre grabado), con resumen por día y Excel.
-  **Menús de acciones** (clic izquierdo o derecho en una fila): en Trabajadores, Ver ficha · Editar datos ·
+  **Menús de acciones** (clic derecho, o mantener presionado en el celular; el clic normal abre la ficha): en Trabajadores, Ver ficha · Editar datos ·
   **Eliminar trabajador**; en Registros de ingreso, Editar o **Eliminar grabación** de pulsera (no se puede
   deshacer); en la pestaña **Contratistas** (resumen por contratista), Ver trabajadores · **Renombrar** ·
   **Eliminar**. Eliminar y renombrar no tocan la planilla: se guardan como correcciones (todos los días o un
@@ -64,6 +64,10 @@ La app Pesaje sube un documento por lote a `pesajes_lotes` (fundo, producto, fec
 - La ficha muestra Cuadrilla y Tara en las entregas que vienen de Pesaje. El cálculo de pago no cambia.
 - Los números de registro de Pesaje (`dispositivo-n`) no coinciden con los del SGA: si se cargan ambos para el mismo día, se suman. Cada registro guarda su origen (`o: 'pesaje'`; sin marca = SGA) y cada día sus totales por origen (`origenes`).
 
+Cada lote importado tiene **Eliminar**: quita del día solo los registros que entraron desde Pesaje con ese
+lote (lo del SGA no se toca), queda en el historial de Revisar (se puede deshacer) y el lote pasa a
+**Eliminado**: no se vuelve a importar solo aunque el celular lo reenvíe; se trae de nuevo con **Reimportar**.
+
 ### Revisar días con SGA y Pesaje
 
 - En **Días cargados** la columna Origen indica SGA, Pesaje o **SGA + Pesaje** (fila en amarillo, con registros y kilos de cada uno). Pago y Dashboard avisan si el rango incluye días con ambas fuentes.
@@ -84,6 +88,10 @@ fundo y cultivo. En celular se muestra en una columna.
 La tarjeta **Variedades por cuartel** es una tabla ordenable (cuartel, cada variedad, total) con % del cuartel
 y del total, y sigue los filtros generales. Usa `stats.cuar` de cada día en `cargas`; los días cargados
 antes se completan automáticamente la primera vez que se abre el dashboard.
+
+## Exportar pagos
+**Exportar .xlsx** (en Pago) ofrece **Pago completo** (detalle con valores y hoja de tarifas) o **Solo cosecheros
+(sin valores)**: contratista, RUT y nombre de cada trabajador del periodo y filtros consultados.
 
 ## Regla de pago
 - Cada variedad tiene tres tarifas (por tote o por kilo): **normal**, **horario** (desde una hora

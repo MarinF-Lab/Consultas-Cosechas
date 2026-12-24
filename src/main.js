@@ -4,11 +4,13 @@ import { parsearArchivoSGA } from './parser.js';
 import { agruparPorFecha, calcularPagoDia, consolidarPeriodo, esFestivo, cambiosEnRango, SIN_ASIGNAR, TODAS } from './calculo.js';
 import {
   leerConfig, guardarConfig, guardarVariedades, guardarDia, eliminarDias, fechasCargadas, leerDias, listarCargas,
+  leerDetalle, modificarDia, claveRegistro, origenDe,
 } from './datos.js';
 import { calcularRango } from './rangos.js';
 import * as X from './excel.js';
+import { abrirMenu } from './menu.js';
 import { iniciarFicha, abrirFicha, olvidarDetalles } from './ficha.js';
-import { leerLotes, aRegistros, marcarImportados, escucharLotes } from './pesaje.js';
+import { leerLotes, aRegistros, marcarImportados, marcarEliminado, escucharLotes } from './pesaje.js';
 import { iniciarRevision, abrirRevision } from './revision.js';
 
 const $ = (sel) => document.querySelector(sel);
@@ -246,7 +248,44 @@ function textoCambio(c) {
   return `${c.variedad} desde ${fmtFecha(c.desde).slice(0, 5)}: ${partes.join(', ')}`;
 }
 
-$('#btn-exportar').addEventListener('click', async () => {
+$('#btn-exportar').addEventListener('click', (e) => {
+  abrirMenu(e, [
+    { t: 'Pago completo', fn: exportarPago },
+    { t: 'Solo cosecheros (sin valores)', fn: exportarCosecheros },
+  ], 'Exportar .xlsx');
+});
+
+/** Listado de cosecheros del periodo y filtros actuales: contratista, RUT y nombre, sin valores. */
+async function exportarCosecheros() {
+  const { desde, hasta } = ultimoResultado;
+  const vistos = new Map();
+  for (const f of filasFiltradas()) {
+    const k = `${f.contratista}|${f.trabajador}|${f.rut}`;
+    if (!vistos.has(k)) vistos.set(k, f);
+  }
+  const lista = [...vistos.values()].sort((a, b) => a.contratista.localeCompare(b.contratista) || a.trabajador.localeCompare(b.trabajador));
+  const cabecera = [
+    X.titulo(`Cosecheros — ${U.nombre} · Fundo ${FUNDO.nombre}`, 3),
+    ...X.bloque([
+      ['Periodo', `${fmtFecha(desde)} a ${fmtFecha(hasta)}`],
+      ['Contratista', $('#f-contratista').value || 'Todos'],
+      ['Cosecheros', lista.length],
+    ]),
+    X.filaVacia(),
+  ];
+  const datos = [
+    ...cabecera,
+    X.encabezado(['Contratista', 'RUT', 'Nombre']),
+    ...lista.map((f, i) => X.fila([f.contratista, f.rut || '', f.trabajador], {
+      zebra: i % 2 === 1, estilo: f.trabajador === SIN_ASIGNAR ? { backgroundColor: '#fff3d6' } : {},
+    })),
+  ];
+  const nombre = `cosecheros_${FUNDO.id}_${U.id}_${desde}${desde !== hasta ? `_${hasta}` : ''}.xlsx`;
+  await X.guardar([{ sheet: 'Cosecheros', data: datos, stickyRowsCount: cabecera.length + 1, showGridLines: false,
+    columns: X.anchos([34, 14, 40]) }], nombre);
+}
+
+async function exportarPago() {
   const { variedades, porDia, desde, hasta } = ultimoResultado;
   const filas = filasFiltradas();
   const cols = columnasPago(variedades, porDia);
@@ -315,7 +354,7 @@ $('#btn-exportar').addEventListener('click', async () => {
     },
     { sheet: 'Tarifas', data: tarifas, showGridLines: false, columns: X.anchos([22, 18, 14, 14, 16]) },
   ], nombre);
-});
+}
 
 // ---------- Carga de archivos ----------
 const sinTildes = (t) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
@@ -490,7 +529,10 @@ const ESTADO_LOTE = {
   pendiente: '<span class="etiqueta alerta">Pendiente</span>',
   cambiado: '<span class="etiqueta alerta">Cambiado</span>',
   importado: '<span class="etiqueta">Importado</span>',
+  eliminado: '<span class="etiqueta alerta">Eliminado</span>',
 };
+// Lotes que se importan solos: los nuevos y los que el celular volvió a subir (no los eliminados).
+const porImportar = (l) => l.estado === 'pendiente' || l.estado === 'cambiado';
 
 function logPesaje(html) {
   $('#pesaje-estado').insertAdjacentHTML('beforeend', `<p>${html}</p>`);
@@ -545,7 +587,7 @@ async function importarPesajeEnVivo() {
   importandoPesaje = true;
   try {
     lotesPesaje = await leerLotes();
-    const pendientes = lotesPesaje.filter((l) => l.estado !== 'importado');
+    const pendientes = lotesPesaje.filter(porImportar);
     if (!pendientes.length) {
       if (!$('#tab-carga').hidden) renderPesajeTabla();
       return;
@@ -584,7 +626,7 @@ async function renderPesaje() {
 }
 
 function renderPesajeTabla() {
-  const pend = lotesPesaje.filter((l) => l.estado !== 'importado').length;
+  const pend = lotesPesaje.filter(porImportar).length;
   $('#btn-pesaje').textContent = pend ? `Importar desde Pesaje (${pend})` : 'Importar desde Pesaje';
   $('#tabla-pesaje').innerHTML = `<thead><tr><th>Fecha</th><th>Lote</th><th>Celular</th><th>Usuario</th><th>Horario</th>
     <th class="num">Registros</th><th class="num">Kilos</th><th>Estado</th><th></th></tr></thead><tbody>${
@@ -593,7 +635,8 @@ function renderPesajeTabla() {
       <td>${esc(l.usuario || '')}</td><td>${esc((l.desde || '').slice(0, 5))}–${esc((l.hasta || '').slice(0, 5))}</td>
       <td class="num">${fmtN.format((l.filas || []).length)}</td><td class="num">${fmtN.format(l.totalKg || 0)}</td>
       <td>${ESTADO_LOTE[l.estado]}${l.importadoEn ? ` <span class="aviso">${new Date(l.importadoEn).toLocaleString('es-CL')}</span>` : ''}</td>
-      <td><button type="button" class="secundario" data-reimportar="${esc(l.id)}">${l.estado === 'importado' ? 'Reimportar' : 'Importar'}</button></td></tr>`).join('')
+      <td class="botones-lote"><button type="button" class="secundario" data-reimportar="${esc(l.id)}">${['importado', 'eliminado'].includes(l.estado) ? 'Reimportar' : 'Importar'}</button>${
+        ['importado', 'cambiado'].includes(l.estado) ? ` <button type="button" class="peligro" data-eliminar-lote="${esc(l.id)}">Eliminar</button>` : ''}</td></tr>`).join('')
     || '<tr><td colspan="9">Aún no hay lotes de Pesaje para este fundo y cultivo.</td></tr>'}</tbody>`;
 }
 
@@ -619,16 +662,51 @@ async function importarManual(lotes) {
 
 $('#btn-pesaje').addEventListener('click', async () => {
   lotesPesaje = await leerLotes();
-  importarManual(lotesPesaje.filter((l) => l.estado !== 'importado'));
+  importarManual(lotesPesaje.filter(porImportar));
 });
 $('#btn-pesaje-lista').addEventListener('click', renderPesaje);
 $('#tabla-pesaje').addEventListener('click', (e) => {
+  const idEliminar = e.target.closest('[data-eliminar-lote]')?.dataset.eliminarLote;
+  if (idEliminar) { eliminarLote(lotesPesaje.find((l) => l.id === idEliminar), e.target); return; }
   const id = e.target.closest('[data-reimportar]')?.dataset.reimportar;
   const lote = lotesPesaje.find((l) => l.id === id);
   if (!lote) return;
+  if (lote.estado === 'eliminado' && !confirm(`Este lote se eliminó. Sus registros volverán a entrar al ${fmtFecha(lote.fecha)}. ¿Reimportar?`)) return;
   if (lote.estado === 'importado' && !confirm(`Este lote ya se importó. Si en el ${fmtFecha(lote.fecha)} se dejó solo el SGA o se quitaron registros, volverán a entrar. ¿Reimportar?`)) return;
   importarManual([lote]);
 });
+
+/** Quita del día los registros que entraron desde Pesaje con este lote (los del SGA no se tocan). */
+async function eliminarLote(lote, boton) {
+  if (!lote) return;
+  const n = lote.id.split('_').pop();
+  if (!confirm(`¿Eliminar el lote ${n} de Pesaje (${fmtFecha(lote.fecha)}, ${(lote.filas || []).length} registros)?\n\n`
+    + 'Se quitan del día solo sus registros de Pesaje; lo del SGA se mantiene. El lote no se vuelve a importar solo '
+    + '(se puede Reimportar) y el cambio se puede deshacer en Revisar.')) return;
+  boton.disabled = true;
+  // Si justo se está importando en vivo, espera a que termine.
+  if (importandoPesaje) logPesaje('Esperando a que termine la importación en curso…');
+  for (let i = 0; importandoPesaje && i < 240; i++) await new Promise((r) => setTimeout(r, 500));
+  importandoPesaje = true;
+  $('#pesaje-estado').innerHTML = '';
+  try {
+    const delLote = new Set(aRegistros(lote).map(claveRegistro));
+    const quitar = (await leerDetalle(lote.fecha))
+      .filter((r) => origenDe(r) === 'pesaje' && delLote.has(claveRegistro(r))).map(claveRegistro);
+    const r = quitar.length ? await modificarDia(lote.fecha, { quitar }, `Eliminar lote ${n} de Pesaje`) : null;
+    await marcarEliminado(lote);
+    logPesaje(`🗑 Lote ${esc(n)} eliminado: se quitaron ${fmtN.format(r?.quitados || 0)} registro(s) del ${fmtFecha(lote.fecha)}.`);
+    lotesPesaje = await leerLotes();
+    await refrescarTodo();
+    renderPesajeTabla();
+  } catch (err) {
+    console.error(err);
+    logPesaje(`❌ ${esc(err.message)}`);
+    boton.disabled = false;
+  } finally {
+    importandoPesaje = false;
+  }
+}
 
 // ---------- Configuración ----------
 const inputNum = (k, val) => `<input data-k="${k}" type="number" min="0" step="any" value="${val ? esc(val) : ''}" />`;

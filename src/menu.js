@@ -43,3 +43,41 @@ document.addEventListener('pointerdown', (e) => { if (actual && !actual.contains
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') cerrarMenu(); });
 addEventListener('scroll', cerrarMenu, true);
 addEventListener('resize', cerrarMenu);
+
+/**
+ * Menú con clic derecho y, en pantallas táctiles, manteniendo presionado (~0,5 s) sobre `selector`.
+ * El clic normal queda libre para la acción principal (abrir la ficha).
+ */
+export function alMenu(contenedor, selector, fn) {
+  contenedor.addEventListener('contextmenu', (e) => {
+    const el = e.target.closest(selector);
+    if (!el || !contenedor.contains(el)) return;
+    e.preventDefault();
+    if (Date.now() - ultimoLargo < 800) return;  // ya se abrió con la presión larga
+    fn(e, el);
+  });
+  let timer = null;
+  let inicio = null;
+  let ultimoLargo = 0;
+  const cancelar = () => { clearTimeout(timer); timer = null; };
+  contenedor.addEventListener('pointerdown', (e) => {
+    if (e.pointerType !== 'touch') return;
+    const el = e.target.closest(selector);
+    if (!el) return;
+    inicio = { x: e.clientX, y: e.clientY };
+    const ev = { target: e.target, clientX: e.clientX, clientY: e.clientY, preventDefault() {} };
+    timer = setTimeout(() => {
+      timer = null;
+      ultimoLargo = Date.now();
+      fn(ev, el);
+    }, 550);
+  });
+  contenedor.addEventListener('pointermove', (e) => {
+    if (timer && inicio && Math.hypot(e.clientX - inicio.x, e.clientY - inicio.y) > 10) cancelar();
+  });
+  ['pointerup', 'pointercancel'].forEach((t) => contenedor.addEventListener(t, cancelar));
+  // El clic que sigue a una presión larga no debe abrir la ficha.
+  contenedor.addEventListener('click', (e) => {
+    if (Date.now() - ultimoLargo < 800) { e.stopImmediatePropagation(); e.preventDefault(); }
+  }, true);
+}
