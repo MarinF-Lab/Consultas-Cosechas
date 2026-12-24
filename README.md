@@ -99,6 +99,13 @@ trabajador (contratista, nombre, RUT, fecha), cantidades (por variedad, totales,
 valores en $ y, además, fila de totales, resumen arriba y hoja de tarifas. Atajos **Todo**, **Sin valores**
 (todo menos los $ y las tarifas) y **Solo nombres**. Recuerda la última elección por fundo y cultivo.
 
+## Diseño (CSS moderno)
+Mejoras progresivas en `src/style.css` (sin soporte, la página se ve como antes): listas desplegables
+personalizadas (`appearance: base-select`), paneles que se despliegan animando hasta `height: auto`
+(`interpolate-size`), ventanas, menús y avisos con entrada animada (`@starting-style`), campos que crecen
+con su contenido (`field-sizing: content`) y sombra en la barra y en la cabecera de la ficha solo cuando
+quedan fijas arriba (`scroll-state(stuck: top)`).
+
 ## Regla de pago
 - Cada variedad tiene tres tarifas (por tote o por kilo): **normal**, **horario** (desde una hora
   configurable) y **domingo/feriado**. Botón para copiar la tarifa de la primera fila a todas.

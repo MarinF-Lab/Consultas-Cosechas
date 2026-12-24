@@ -64,8 +64,7 @@ td.envolver { white-space: normal; min-width: 180px; max-width: 320px; }
 /* Correcciones */
 .etq.editado { background: #e8eefc; color: #2848a0; }
 button.chico { padding: .2rem .55rem; font-size: .8rem; }
-#editar { border: none; border-radius: 12px; padding: 0; width: min(460px, 94vw); }
-#editar::backdrop { background: rgb(0 0 0 / .45); }
+#editar { width: min(460px, 94vw); }
 .ed-caja { display: grid; gap: .7rem; padding: 1.1rem 1.2rem; }
 .ed-caja h2 { margin: 0; font-size: 1.15rem; }
 .ed-caja p { margin: 0; }

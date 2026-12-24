@@ -150,7 +150,7 @@ dialog#ficha {
   box-shadow: 0 30px 80px -20px rgba(31,35,40,.45); background: var(--gris); color: var(--texto);
 }
 dialog#ficha::backdrop { background: rgba(31,35,40,.45); }
-dialog#ficha[open] { animation: aparecer .25s both; }
+/* (entrada de la ficha: ver @starting-style al final) */
 .ficha-caja { max-height: 92vh; overflow: auto; padding: 1rem 1.2rem 1.2rem; }
 .ficha-cab {
   display: flex; align-items: flex-start; gap: 1rem; justify-content: space-between;
@@ -338,3 +338,115 @@ table.entregas td, table.entregas th { padding: .3rem .6rem; }
 #exportar label { display: flex; flex-direction: row; align-items: center; justify-content: flex-start; gap: .45rem; text-align: left; font-size: .9rem; color: inherit; margin: 0; cursor: pointer; }
 #exportar input[type=checkbox] { width: auto; height: auto; margin: 0; flex: none; }
 #exportar .exp-grupo legend label { font-weight: 600; }
+
+/* =====================================================================
+   CSS moderno (mejora progresiva: sin soporte se ve igual que antes)
+   1 appearance: base-select · 2 interpolate-size · 3 @starting-style
+   4 field-sizing: content · 5 scroll-state(stuck: top)
+   ===================================================================== */
+
+/* 2 — Permite animar hacia/desde height: auto. */
+:root { interpolate-size: allow-keywords; }
+
+/* ---------- 1. Selects personalizables ---------- */
+@supports (appearance: base-select) {
+  select, ::picker(select) { appearance: base-select; }
+  select {
+    display: inline-flex; align-items: center; gap: .5rem; min-height: 2.35rem;
+    background: #fff; color: var(--texto); cursor: pointer;
+    transition: border-color .15s, box-shadow .15s;
+  }
+  select:hover { border-color: color-mix(in srgb, var(--rojo) 45%, var(--borde)); }
+  select:focus-visible { outline: none; border-color: var(--rojo); box-shadow: 0 0 0 3px color-mix(in srgb, var(--rojo) 18%, transparent); }
+  select::picker-icon { color: var(--suave); transition: rotate .2s; margin-left: auto; }
+  .filtros select { min-width: 9rem; }
+  #t-contratista, #f-contratista, #d-contratista, #i-empleador, #fi-contratista { min-width: 15rem; }
+  select:open::picker-icon { rotate: 180deg; }
+  ::picker(select) {
+    border: 1px solid var(--borde); border-radius: 12px; padding: 4px; margin-top: 4px; background: #fff;
+    box-shadow: 0 16px 40px -12px rgba(31, 35, 40, .3);
+    opacity: 1; translate: 0 0;
+    transition: opacity .18s, translate .18s, display .18s allow-discrete, overlay .18s allow-discrete;
+    max-height: min(60vh, 420px);
+  }
+  @starting-style { select:open::picker(select) { opacity: 0; translate: 0 -6px; } }
+  select option {
+    display: flex; align-items: center; gap: .5rem; padding: .5rem .7rem; border-radius: 8px;
+    font-size: .92rem; color: var(--texto); cursor: pointer;
+  }
+  select option:hover, select option:focus-visible { background: var(--rojo-claro); outline: none; }
+  select option::checkmark { color: var(--rojo); font-weight: 700; }
+  select option:checked { color: var(--rojo); font-weight: 600; }
+  /* Las tablas editables y la barra de herramientas del dashboard siguen compactas. */
+  table.editable select, .d-herr select { min-height: 0; }
+}
+
+/* Foco claro y consistente en campos */
+input:focus-visible, textarea:focus-visible {
+  outline: none; border-color: var(--rojo); box-shadow: 0 0 0 3px color-mix(in srgb, var(--rojo) 18%, transparent);
+}
+.ed-alcance label { flex-direction: row; align-items: center; gap: .4rem; color: var(--texto); }
+
+/* ---------- 3. Entradas con @starting-style ---------- */
+dialog {
+  border: 0; padding: 0; border-radius: 16px; color: var(--texto);
+  box-shadow: 0 30px 80px -20px rgba(31, 35, 40, .45);
+  opacity: 1; translate: 0 0; scale: 1;
+  transition: opacity .22s ease, translate .22s ease, scale .22s ease,
+    display .22s allow-discrete, overlay .22s allow-discrete;
+}
+dialog:not([open]) { opacity: 0; translate: 0 10px; scale: .98; }
+@starting-style { dialog[open] { opacity: 0; translate: 0 14px; scale: .98; } }
+dialog::backdrop {
+  background: rgb(31 35 40 / .45); backdrop-filter: blur(2px);
+  transition: background-color .22s, backdrop-filter .22s, display .22s allow-discrete, overlay .22s allow-discrete;
+}
+dialog:not([open])::backdrop { background: rgb(31 35 40 / 0); backdrop-filter: blur(0); }
+@starting-style { dialog[open]::backdrop { background: rgb(31 35 40 / 0); backdrop-filter: blur(0); } }
+#editar, #accion, #marca { width: min(460px, 94vw); }
+
+.menu-acciones { transition: opacity .14s, translate .14s; }
+@starting-style { .menu-acciones { opacity: 0; translate: 0 -4px; } }
+.d-toast { transition: opacity .2s, translate .2s; }
+@starting-style { .d-toast { opacity: 0; translate: 0 8px; } }
+
+/* ---------- 2. Paneles que se despliegan (height: auto animado) ---------- */
+.entregas-caja, #pesaje-aviso, #d-ayuda, .ficha-correcciones-panel, #pesaje-estado p, #revision .aviso {
+  overflow: clip; transition: height .28s ease, opacity .28s ease;
+}
+@starting-style {
+  .entregas-caja, #pesaje-aviso:not([hidden]), #d-ayuda:not([hidden]), #pesaje-estado p { height: 0; opacity: 0; }
+}
+
+/* ---------- 4. Campos que crecen con su contenido ---------- */
+@supports (field-sizing: content) {
+  input[type=text], input:not([type]), input[type=search], input[type=number], textarea {
+    field-sizing: content; min-width: 7ch; max-width: 100%;
+  }
+  input[type=number] { min-width: 6ch; }
+  #t-buscar, #i-buscar, #c-buscar, #f-buscar { min-width: 16ch; }
+  #ed-nota, #ac-nota, #ac-nombre, #ma-nombre, #ma-contratista, #ed-nombre, #ed-contratista { min-width: 100%; }
+  textarea { min-height: 3lh; }
+  table.editable input { min-width: 100%; }
+}
+
+/* ---------- 5. Encabezados fijos: sombra solo cuando quedan pegados ---------- */
+.barra { container-type: scroll-state; }
+.barra::after {
+  content: ''; position: absolute; inset: auto 0 -14px 0; height: 14px; pointer-events: none;
+  background: linear-gradient(rgb(31 35 40 / .10), transparent); opacity: 0; transition: opacity .25s;
+}
+@container scroll-state(stuck: top) {
+  .barra::after { opacity: 1; }
+  .barra > nav, .barra > strong { transition: opacity .25s; }
+}
+.ficha-cab { container-type: scroll-state; }
+.ficha-cab::after {
+  content: ''; position: absolute; inset: auto 0 -12px 0; height: 12px; pointer-events: none;
+  background: linear-gradient(rgb(31 35 40 / .09), transparent); opacity: 0; transition: opacity .25s;
+}
+@container scroll-state(stuck: top) { .ficha-cab::after { opacity: 1; } }
+
+@media (prefers-reduced-motion: reduce) {
+  dialog, dialog::backdrop, ::picker(select), .menu-acciones, .d-toast, .entregas-caja, #pesaje-aviso, #d-ayuda { transition: none; }
+}
