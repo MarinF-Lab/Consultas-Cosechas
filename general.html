@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Resumen general</title>
+  <link rel="stylesheet" href="/src/style.css" />
+</head>
+<body>
+  <!-- Resumen general: ambos fundos, solo lectura y sin valores -->
+  <div id="vista-app" hidden>
+    <header class="barra">
+      <a href="/" class="inicio" title="Volver al inicio">← Inicio</a>
+      <strong class="titulo">Resumen general <span class="fundo">Copihue + Papelucho</span></strong>
+      <nav>
+        <button class="tab activo" type="button">Dashboard</button>
+        <a class="tab" id="ir-trabajadores" href="/general/trabajadores">Trabajadores</a>
+      </nav>
+    </header>
+    <main>
+      <section id="tab-dash" class="panel dash">
+        <form id="d-filtros" class="filtros tarjeta">
+          <label>Cultivo <select id="g-cultivo"><option value="cerezas">Cerezas</option><option value="arandanos">Arándanos</option></select></label>
+          <label>Fundo <select id="g-fundo"><option value="">Ambos fundos</option><option value="copihue">Copihue</option><option value="papelucho">Papelucho</option></select></label>
+          <label>Desde <input type="date" id="d-desde" required /></label>
+          <label>Hasta <input type="date" id="d-hasta" required /></label>
+          <button type="submit">Aplicar</button>
+          <div class="rapidos">
+            <button type="button" class="secundario" data-rango="ultimo">Último día</button>
+            <button type="button" class="secundario" data-rango="7">7 días</button>
+            <button type="button" class="secundario" data-rango="30">30 días</button>
+            <button type="button" class="secundario" data-rango="temporada">Temporada</button>
+          </div>
+          <label>Contratista <select id="d-contratista"><option value="">Todos</option></select></label>
+          <label>Variedad <select id="d-variedad"><option value="">Todos</option></select></label>
+          <div id="d-chips" class="chips"></div>
+        </form>
+        <p id="d-estado" class="aviso"></p>
+        <div id="d-kpis" class="d-hero"></div>
+        <div class="d-edicion">
+          <span id="d-ayuda" class="aviso" hidden>Arrastra ⠿ para mover un gráfico a cualquier espacio libre; si lo sueltas encima de otro, intercambian su lugar. La esquina inferior derecha cambia ancho y alto hasta donde haya sitio. También puedes usar los botones de cada tarjeta. Se guarda en este navegador.</span>
+          <button type="button" id="d-copiar" class="secundario" hidden>Copiar distribución</button>
+          <button type="button" id="d-restablecer" class="secundario" hidden>Restablecer</button>
+          <button type="button" id="d-editar" class="secundario" aria-pressed="false">Editar distribución</button>
+        </div>
+        <div class="d-grid" id="d-grid">
+          <article class="d-card" data-id="dias"><h3><span class="d-titulo"><span data-medida>Totes</span> por día y variedad</span></h3><div id="g-dias" class="g"></div></article>
+          <article class="d-card" data-id="contratista"><h3><span class="d-titulo"><span data-medida>Totes</span> por contratista</span> <small>clic para filtrar</small></h3><div id="g-contratista" class="g"></div></article>
+          <article class="d-card" data-id="top"><h3><span class="d-titulo">Top 15 trabajadores</span> <small>clic para ver su ficha</small></h3><div id="g-top" class="g"></div></article>
+          <article class="d-card" data-id="variedad"><h3><span class="d-titulo">Reparto por variedad</span> <small>clic para filtrar</small></h3><div id="g-variedad" class="g"></div></article>
+          <article class="d-card" data-id="cuarteles"><h3><span class="d-titulo">Variedades por cuartel</span> <small id="cu-titulo"></small></h3><div id="g-cuarteles" class="g tabla-q"></div></article>
+          <article class="d-card" data-id="hora"><h3><span class="d-titulo">Ritmo de cosecha por hora</span></h3><div id="g-hora" class="g"></div></article>
+        </div>
+      </section>
+
+    </main>
+  </div>
+  <script type="module" src="/src/general.js"></script>
+</body>
+</html>

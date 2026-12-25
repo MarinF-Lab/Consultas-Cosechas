@@ -450,3 +450,15 @@ dialog:not([open])::backdrop { background: rgb(31 35 40 / 0); backdrop-filter: b
 @media (prefers-reduced-motion: reduce) {
   dialog, dialog::backdrop, ::picker(select), .menu-acciones, .d-toast, .entregas-caja, #pesaje-aviso, #d-ayuda { transition: none; }
 }
+
+/* ---------- Celular: sin anchos mínimos (evita que la página se corra de lado) ---------- */
+@media (max-width: 700px) {
+  html, body { overflow-x: clip; }
+  select, input, textarea { min-width: 0 !important; max-width: 100%; }
+  .filtros select, .filtros input:not([type=checkbox]):not([type=radio]) { width: 100%; field-sizing: fixed; }
+  .tabla-caja { max-width: 100%; }
+}
+
+/* Pestañas que son enlaces (Resumen general) */
+a.tab { display: inline-flex; align-items: center; text-decoration: none; padding: .5rem 1rem; border-radius: 6px; font-size: .95rem; }
+a.tab:hover { background: var(--rojo-claro); }

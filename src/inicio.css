@@ -57,3 +57,6 @@
   .cultivo.trabajadores { flex-wrap: wrap; }
   .cultivo.trabajadores .texto { flex-basis: calc(100% - 90px); }
 }
+
+/* Resumen general: dos tarjetas lado a lado */
+.cultivo.trabajadores.general { grid-column: auto; background: linear-gradient(135deg, #2b3440, #3d4a5a 50%, #566577); box-shadow: 0 16px 36px -18px rgba(43, 52, 64, .7); }

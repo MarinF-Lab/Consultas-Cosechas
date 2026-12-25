@@ -49,7 +49,9 @@ td.envolver { white-space: normal; min-width: 180px; max-width: 320px; }
 
 @media (max-width: 700px) {
   .pestanas { padding: .6rem .8rem 0; }
-  .pestanas button { flex: 1; }
+  .pestanas { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; padding-bottom: .2rem; }
+  .pestanas::-webkit-scrollbar { display: none; }
+  .pestanas button { flex: 0 0 auto; white-space: nowrap; padding: .45rem .8rem; font-size: .92rem; }
   #i-filtros .espacio { display: none; }
   #t-nfc { flex: 1 1 100%; }
   #t-filtros .espacio { display: none; }
@@ -74,3 +76,9 @@ button.chico { padding: .2rem .55rem; font-size: .8rem; }
 .ed-alcance #ed-rango:not([hidden]) { display: flex; gap: .6rem; flex-wrap: wrap; }
 .ed-error { color: #b3261e; min-height: 1.2em; font-size: .88rem; }
 .ed-botones { display: flex; justify-content: flex-end; gap: .6rem; }
+.etq.fundo { background: #f1efe6; color: #5c5223; }
+@media (max-width: 700px) {
+  #t-kpis, #ficha-kpis { grid-template-columns: 1fr 1fr; gap: .5rem; }
+  #t-kpis .kpi { padding: .55rem .7rem; }
+  #t-kpis .kpi b { font-size: 1.15rem; }
+}

@@ -1,6 +1,6 @@
 // Trabajadores del fundo: todos los registrados en cerezas y arándanos, con su ficha detallada.
 import { alCambiarSesion } from './sesion.js';
-import { CULTIVOS, FUNDO, redondearCon } from './cultivo.js';
+import { CULTIVOS, FUNDO, FUNDOS, GENERAL, redondearCon } from './cultivo.js';
 import { calcularPagoDia, SIN_ASIGNAR } from './calculo.js';
 import { leerConfig, leerDias, leerDetalle } from './datos.js';
 import * as X from './excel.js';
@@ -8,7 +8,7 @@ import { addDoc, collection, deleteDoc, doc, serverTimestamp, updateDoc } from '
 import { abrirMenu, alMenu } from './menu.js';
 import { db } from './firebase.js';
 import {
-  alCambiarAjustes, ajustarEntregas, ajustarResumen, claveDe, correccionesActuales, cuerpoDe, ingresosActuales, leerRut,
+  ajustesDe, claveDe, correccionesActuales, cuerpoDe, leerRut,
   COL_CORRECCIONES, COL_ENROLAMIENTOS,
 } from './ajustes.js';
 
@@ -25,8 +25,22 @@ const NOMBRE_CULTIVO = { cerezas: 'Cerezas', arandanos: 'Arándanos' };
 const COLOR = { principal: '#2e6b4f', claro: '#e7f2ec' };
 
 // ---------- Identidad ----------
-document.title = `Trabajadores · ${FUNDO.nombre}`;
-document.querySelectorAll('[data-fundo]').forEach((el) => { el.textContent = `Fundo ${FUNDO.nombre}`; });
+// En el Resumen general (/general/trabajadores) se juntan ambos fundos, solo lectura y sin valores.
+const FUNDOS_PAGINA = GENERAL ? Object.values(FUNDOS).filter((f) => f.trabajadores) : [FUNDO];
+const NOMBRE_FUNDO = Object.fromEntries(Object.values(FUNDOS).map((f) => [f.id, f.nombre]));
+document.title = GENERAL ? 'Trabajadores · Resumen general' : `Trabajadores · ${FUNDO.nombre}`;
+document.querySelectorAll('[data-fundo]').forEach((el) => {
+  el.textContent = GENERAL ? FUNDOS_PAGINA.map((f) => f.nombre).join(' + ') : `Fundo ${FUNDO.nombre}`;
+});
+if (GENERAL) {
+  document.body.classList.add('solo-lectura');
+  const cultivo = new URLSearchParams(location.search).get('cultivo') || 'cerezas';
+  $('.barra .titulo').insertAdjacentHTML('afterend', `<nav><a class="tab" href="/general?cultivo=${encodeURIComponent(cultivo)}">Dashboard</a><button class="tab activo" type="button">Trabajadores</button></nav>`);
+  document.querySelectorAll('.pestanas [data-vista="ingresos"], .pestanas [data-vista="historial"], #t-valores, #ficha-valores, #ficha-editar, #ficha-eliminar, #ficha-correcciones')
+    .forEach((el) => { el.hidden = true; });
+  document.querySelectorAll('.pista').forEach((el) => { el.textContent = 'Toca un trabajador para ver su ficha. Solo lectura: para corregir datos entra a Trabajadores de cada fundo.'; });
+  $('#t-fundo-caja').hidden = false;
+}
 {
   const r = document.documentElement.style;
   r.setProperty('--rojo', COLOR.principal);
@@ -36,7 +50,7 @@ X.usarColores(COLOR.principal, COLOR.claro);
 
 // ---------- Valores (pago): ocultos por defecto, igual que en la ficha de pago ----------
 const CLAVE_VALORES = 'ficha-ocultar-valores';
-let ocultarValores = localStorage.getItem(CLAVE_VALORES) !== '0';
+let ocultarValores = GENERAL || localStorage.getItem(CLAVE_VALORES) !== '0';
 function botonesValores() {
   document.querySelectorAll('#t-valores, #ficha-valores').forEach((b) => {
     b.textContent = ocultarValores ? 'Mostrar valores' : 'Ocultar valores';
@@ -45,7 +59,7 @@ function botonesValores() {
   });
 }
 document.querySelectorAll('#t-valores, #ficha-valores').forEach((b) => b.addEventListener('click', () => {
-  ocultarValores = !ocultarValores;
+  ocultarValores = GENERAL || !ocultarValores;
   localStorage.setItem(CLAVE_VALORES, ocultarValores ? '1' : '0');
   botonesValores();
   if (registros.length) renderLista();
@@ -75,11 +89,12 @@ alCambiarSesion(async (usuario) => {
 
 async function cargar() {
   try {
-    fuentes = await Promise.all([CULTIVOS.cerezas, CULTIVOS.arandanos].map(async (c) => {
-      const [config, dias] = await Promise.all([leerConfig(c), leerDias('0000-00-00', '9999-99-99', c)]);
-      return { c, config, dias };
+    const pares = FUNDOS_PAGINA.flatMap((f) => [CULTIVOS.cerezas, CULTIVOS.arandanos].map((c) => [f, c]));
+    fuentes = await Promise.all(pares.map(async ([f, c]) => {
+      const [config, dias] = await Promise.all([leerConfig(c, f), leerDias('0000-00-00', '9999-99-99', c, f)]);
+      return { c, f, aj: ajustesDe(f), config, dias };
     }));
-    alCambiarAjustes(refrescar);
+    FUNDOS_PAGINA.forEach((f) => ajustesDe(f).alCambiarAjustes(refrescar));
     cosechaLista = true;
     refrescar();
     datosListos = true;
@@ -92,9 +107,9 @@ async function cargar() {
 }
 
 function construirRegistros() {
-  registros = fuentes.flatMap(({ c, config, dias }) => dias.flatMap((d) =>
-    calcularPagoDia(ajustarResumen(d.resumenPlanilla || [], d.fecha), d.fecha, config, c).map((p) => ({
-      cultivo: c.id, fecha: d.fecha, contratista: p.contratista, trabajador: p.trabajador, rut: p.rut || '',
+  registros = fuentes.flatMap(({ c, f, aj, config, dias }) => dias.flatMap((d) =>
+    calcularPagoDia(aj.ajustarResumen(d.resumenPlanilla || [], d.fecha), d.fecha, config, c).map((p) => ({
+      fundo: f.id, cultivo: c.id, fecha: d.fecha, contratista: p.contratista, trabajador: p.trabajador, rut: p.rut || '',
       cantidad: c.envase ? p.envases : p.totalTotes,
       kilos: c.campoPago === 'pesoNeto' ? redondearCon(p.totalTotes, c) : null,
       pago: p.pagoTotal, ajuste: p.ajustePiso, aplicaPiso: p.aplicaPiso, sinTarifa: p.sinTarifa,
@@ -129,7 +144,8 @@ let claveSiguiente = null;  // ficha a mostrar después de guardar una correcci�
 // Recalcula todo cuando llegan los datos de cosecha o cambian correcciones o pulseras.
 function refrescar() {
   if (!cosechaLista) return;
-  ingresos = ingresosActuales();
+  ingresos = FUNDOS_PAGINA.flatMap((f) => ajustesDe(f).ingresosActuales().map((i) => ({ ...i, fundo: f.id })))
+    .sort((a, b) => `${b.fecha} ${b.hora || ''}`.localeCompare(`${a.fecha} ${a.hora || ''}`));
   ingresosListos = true;
   construirRegistros();
   agrupar();
@@ -157,7 +173,7 @@ function agrupar() {
     const k = claveDe(r);
     let t = mapa.get(k);
     if (!t) {
-      t = { clave: k, rut: r.rut, nombre: '', nombres: new Set(), contratistas: new Set(), cultivos: new Set(),
+      t = { clave: k, rut: r.rut, nombre: '', nombres: new Set(), contratistas: new Set(), cultivos: new Set(), fundos: new Set(),
         fechas: new Set(), primero: r.fecha, ultimo: r.fecha, totes: 0, kilos: 0, bandejas: 0, pago: 0, problemas: new Set(),
         editado: false, origenes: new Set() };
       mapa.set(k, t);
@@ -169,6 +185,7 @@ function agrupar() {
     for (const o of r.origenes) t.origenes.add(claveDe(o));
     t.contratistas.add(r.contratista);
     t.cultivos.add(r.cultivo);
+    t.fundos.add(r.fundo);
     t.fechas.add(r.fecha);
     t.ultimo = r.fecha;
     if (r.cultivo === 'cerezas') t.totes += r.cantidad;
@@ -194,7 +211,7 @@ function agrupar() {
     const ultimo = lista[0];
     mapa.set(`pulsera:${c}`, {
       clave: `pulsera:${c}`, rut: ultimo.rut, nombre: ultimo.nombre || '', nombres: new Set([ultimo.nombre]),
-      contratistas: new Set(), cultivos: new Set(), fechas: new Set(), primero: '', ultimo: '',
+      contratistas: new Set(), cultivos: new Set(), fundos: new Set(lista.map((i) => i.fundo).filter(Boolean)), fechas: new Set(), primero: '', ultimo: '',
       totes: 0, kilos: 0, bandejas: 0, pago: 0, sinCosecha: true, ingresos: lista, problemas: new Set(), editado: false, origenes: new Set(),
     });
   }
@@ -202,6 +219,8 @@ function agrupar() {
 }
 
 const textoPulsera = (t) => (t.ingresos.length ? `${t.ingresos[0].empleador} · ${fmtFecha(t.ingresos[0].fecha)}` : '');
+
+const textoFundo = (t) => (t.fundos.size > 1 ? 'Ambos' : NOMBRE_FUNDO[[...t.fundos][0]] || '');
 
 const textoCultivo = (t) => (t.cultivos.size > 1 ? 'Ambos' : NOMBRE_CULTIVO[[...t.cultivos][0]] || 'Sin cosecha');
 
@@ -211,7 +230,7 @@ function llenarContratistas() {
 }
 
 // ---------- Lista ----------
-['#t-buscar', '#t-contratista', '#t-cultivo', '#t-pulsera', '#t-estado'].forEach((s) => $(s).addEventListener('input', renderLista));
+['#t-buscar', '#t-contratista', '#t-cultivo', '#t-pulsera', '#t-estado', '#t-fundo'].forEach((s) => $(s).addEventListener('input', renderLista));
 $('#t-filtros').addEventListener('submit', (e) => e.preventDefault());
 
 function filtrados() {
@@ -220,7 +239,10 @@ function filtrados() {
   const cultivo = $('#t-cultivo').value;
   const pulsera = $('#t-pulsera').value;
   const estado = $('#t-estado').value;
+  const fundo = $('#t-fundo').value;
   return trabajadores.filter((t) => {
+    if (fundo === 'ambos' && t.fundos.size < 2) return false;
+    if (fundo && fundo !== 'ambos' && !t.fundos.has(fundo)) return false;
     if (estado === 'mal' && !t.problemas.size) return false;
     if (estado === 'bien' && t.problemas.size) return false;
     if (estado === 'editados' && !t.editado) return false;
@@ -242,6 +264,10 @@ function filtrados() {
 // Indicadores que filtran la lista: cada uno fija un valor en uno de los filtros de arriba.
 const KPIS_LISTA = [
   { id: 'todos', t: 'Trabajadores' },
+  ...(GENERAL ? [
+    ...FUNDOS_PAGINA.map((f) => ({ id: `f-${f.id}`, t: `En ${f.nombre}`, sel: '#t-fundo', v: f.id, f: (t) => t.fundos.has(f.id) })),
+    { id: 'f-ambos', t: 'En ambos fundos', sel: '#t-fundo', v: 'ambos', f: (t) => t.fundos.size > 1 },
+  ] : []),
   { id: 'cerezas', t: 'En cerezas', sel: '#t-cultivo', v: 'cerezas', f: (t) => t.cultivos.has('cerezas') },
   { id: 'arandanos', t: 'En arándanos', sel: '#t-cultivo', v: 'arandanos', f: (t) => t.cultivos.has('arandanos') },
   { id: 'ambos', t: 'En ambos', sel: '#t-cultivo', v: 'ambos', f: (t) => t.cultivos.size > 1 },
@@ -250,14 +276,14 @@ const KPIS_LISTA = [
   { id: 'mal', t: 'Mal ingresados', sel: '#t-estado', v: 'mal', f: (t) => t.problemas.size },
   { id: 'editados', t: 'Editados', sel: '#t-estado', v: 'editados', f: (t) => t.editado },
 ];
-const FILTROS_LISTA = ['#t-buscar', '#t-contratista', '#t-cultivo', '#t-pulsera', '#t-estado'];
+const FILTROS_LISTA = ['#t-buscar', '#t-contratista', '#t-cultivo', '#t-pulsera', '#t-estado', '#t-fundo'];
 const kpiActivo = (k) => (k.sel ? $(k.sel).value === k.v : FILTROS_LISTA.every((s) => !$(s).value));
 $('#t-kpis').addEventListener('click', (e) => {
   const k = KPIS_LISTA.find((x) => x.id === e.target.closest('[data-kpi]')?.dataset.kpi);
   if (!k) return;
   // Un indicador a la vez: reemplaza al anterior (se mantienen la búsqueda y el contratista).
   const activo = kpiActivo(k);
-  (k.sel ? ['#t-cultivo', '#t-pulsera', '#t-estado'] : FILTROS_LISTA).forEach((s) => { $(s).value = ''; });
+  (k.sel ? ['#t-cultivo', '#t-pulsera', '#t-estado', '#t-fundo'] : FILTROS_LISTA).forEach((s) => { $(s).value = ''; });
   if (k.sel && !activo) $(k.sel).value = k.v;
   renderLista();
 });
@@ -266,6 +292,7 @@ function columnasLista() {
   return [
     { t: 'RUT', v: (t) => t.rut },
     { t: 'Nombre', v: (t) => t.nombre },
+    ...(GENERAL ? [{ t: 'Fundo', v: textoFundo }] : []),
     { t: 'Contratistas', v: (t) => [...t.contratistas].join(', '), ancho: 34 },
     { t: 'Cultivo', v: textoCultivo },
     { t: 'Días', n: true, v: (t) => t.fechas.size },
@@ -297,6 +324,7 @@ function renderLista() {
     if (c.$) return fmt$(v);
     if (c.n) return v ? (c.kg ? fmt2.format(v) : fmt0.format(v)) : '';
     if (c.t === 'Cultivo') return `<span class="etq ${v === 'Ambos' ? 'ambos' : v === 'Cerezas' ? 'cerezas' : v === 'Arándanos' ? 'arandanos' : 'nada'}">${esc(v)}</span>`;
+    if (c.t === 'Fundo') return v ? `<span class="etq ${v === 'Ambos' ? 'ambos' : 'fundo'}">${esc(v)}</span>` : '';
     if (c.t === 'Pulsera') return v ? `<span class="etq pulsera">${esc(v)}</span>` : '';
     if (c.t === 'Revisar') return [...t.problemas].map((x) => `<span class="etq revisar">${esc(x)}</span>`).concat(t.editado ? ['<span class="etq editado">Editado</span>'] : []).join(' ');
     return esc(v);
@@ -319,7 +347,7 @@ $('#t-tabla').addEventListener('click', (e) => {
   const t = visibles[e.target.closest('tbody tr[data-i]')?.dataset.i];
   if (t) abrirFicha(t);
 });
-alMenu($('#t-tabla'), 'tbody tr[data-i]', (e, tr) => { const t = visibles[tr.dataset.i]; if (t) menuTrabajador(e, t); });
+(GENERAL ? () => {} : alMenu)($('#t-tabla'), 'tbody tr[data-i]', (e, tr) => { const t = visibles[tr.dataset.i]; if (t) menuTrabajador(e, t); });
 $('#t-tabla').addEventListener('keydown', (e) => {
   if (e.key === 'Enter' && e.target.matches('tr[data-i]')) e.target.click();
 });
@@ -387,7 +415,8 @@ function filasFicha() {
     && (!contratista || r.contratista === contratista) && (!cultivo || r.cultivo === cultivo));
 }
 
-const idFila = (r) => `${r.fecha}|${r.cultivo}|${r.contratista}`;
+const idFila = (r) => `${r.fecha}|${r.cultivo}|${r.fundo}|${r.contratista}`;
+const etqFundo = (r) => (GENERAL ? ` <span class="etq fundo">${esc(NOMBRE_FUNDO[r.fundo])}</span>` : '');
 const unidadDe = (cultivo) => (cultivo === 'cerezas' ? 'totes' : 'bandejas');
 
 function renderFicha() {
@@ -395,7 +424,7 @@ function renderFicha() {
   const t = ficha;
   $('#ficha-nombre').textContent = t.nombre;
   $('#ficha-sub').textContent = [t.rut && `RUT ${t.rut}`, t.sinCosecha ? 'Con pulsera, sin registros de cosecha' : textoCultivo(t),
-    [...t.contratistas].join(', ')].filter(Boolean).join(' · ');
+    GENERAL && textoFundo(t) && `Fundo: ${textoFundo(t)}`, [...t.contratistas].join(', ')].filter(Boolean).join(' · ');
   const filas = filasFicha();
   const suma = (lista, fn) => lista.reduce((s, r) => s + fn(r), 0);
   const cer = filas.filter((r) => r.cultivo === 'cerezas');
@@ -419,12 +448,12 @@ function renderFicha() {
   // Resumen por cultivo y contratista
   const grupos = new Map();
   for (const r of filas) {
-    const k = `${r.cultivo}|${r.contratista}`;
-    const g = grupos.get(k) || grupos.set(k, { cultivo: r.cultivo, contratista: r.contratista, fechas: [], cantidad: 0, kilos: 0, pago: 0 }).get(k);
+    const k = `${r.cultivo}|${r.fundo}|${r.contratista}`;
+    const g = grupos.get(k) || grupos.set(k, { fundo: r.fundo, cultivo: r.cultivo, contratista: r.contratista, fechas: [], cantidad: 0, kilos: 0, pago: 0 }).get(k);
     g.fechas.push(r.fecha); g.cantidad += r.cantidad; g.kilos += r.kilos || 0; g.pago += r.pago;
   }
   $('#ficha-partes').innerHTML = grupos.size ? `<table class="partes-tabla"><thead><tr><th>Cultivo</th><th>Contratista</th><th class="num">Días</th><th>Desde</th><th>Hasta</th><th class="num">Cantidad</th><th class="num">Kilos</th>${ocultarValores ? '' : '<th class="num">Pago</th>'}</tr></thead><tbody>${
-    [...grupos.values()].map((g) => `<tr><td><span class="etq ${g.cultivo}">${NOMBRE_CULTIVO[g.cultivo]}</span></td><td>${esc(g.contratista)}</td>
+    [...grupos.values()].map((g) => `<tr><td><span class="etq ${g.cultivo}">${NOMBRE_CULTIVO[g.cultivo]}</span>${etqFundo(g)}</td><td>${esc(g.contratista)}</td>
       <td class="num">${new Set(g.fechas).size}</td><td>${fmtFecha(g.fechas[0])}</td><td>${fmtFecha(g.fechas[g.fechas.length - 1])}</td>
       <td class="num">${fmt0.format(g.cantidad)} ${unidadDe(g.cultivo)}</td><td class="num">${g.cultivo === 'arandanos' ? fmt2.format(r2(g.kilos)) : ''}</td>
       ${ocultarValores ? '' : `<td class="num">${fmt$(g.pago)}</td>`}</tr>`).join('')}</tbody></table>` : '';
@@ -450,7 +479,7 @@ function renderTablaFicha(filas) {
     return `<tr class="dia${abierto ? ' abierto' : ''}" data-fila="${esc(id)}" tabindex="0" aria-expanded="${abierto}">
       <td class="flecha">${abierto ? '▾' : '▸'}</td>
       <td>${fmtFecha(r.fecha)} ${diaSemana(r.fecha)}</td>
-      <td><span class="etq ${r.cultivo}">${NOMBRE_CULTIVO[r.cultivo]}</span></td>
+      <td><span class="etq ${r.cultivo}">${NOMBRE_CULTIVO[r.cultivo]}</span>${etqFundo(r)}</td>
       <td>${esc(r.contratista)}${r.porPulsera ? ' <span class="etq pulsera" title="Contratista elegido al grabar la pulsera">por pulsera</span>' : ''}${
         r.editado ? ' <span class="etq editado" title="Corregido en Trabajadores">editado</span>' : ''}${
         problemasDe(r).map((x) => ` <span class="etq revisar">${esc(x)}</span>`).join('')}${
@@ -475,7 +504,7 @@ const COLS_ENTREGA = [
 ];
 
 const entregasDe = (r) => {
-  const lista = detalles.get(`${r.fecha}|${r.cultivo}`);
+  const lista = detalles.get(`${r.fecha}|${r.cultivo}|${r.fundo}`);
   if (!Array.isArray(lista)) return lista;
   return lista.filter((e) => (e.empleador || SIN_ASIGNAR) === r.contratista
     && (r.rut ? e.rut === r.rut : (e.cosechero || SIN_ASIGNAR) === r.trabajador));
@@ -497,11 +526,11 @@ function filaEntregas(r, colspan) {
   return `<tr class="entregas-fila"><td colspan="${colspan}"><div class="entregas-caja">${contenido}</div></td></tr>`;
 }
 
-async function cargarDetalle(fecha, cultivo) {
-  const k = `${fecha}|${cultivo}`;
+async function cargarDetalle(fecha, cultivo, fundo = FUNDO.id) {
+  const k = `${fecha}|${cultivo}|${fundo}`;
   if (Array.isArray(detalles.get(k))) return;
   try {
-    detalles.set(k, ajustarEntregas(await leerDetalle(fecha, CULTIVOS[cultivo]), fecha));
+    detalles.set(k, ajustesDe(FUNDOS[fundo]).ajustarEntregas(await leerDetalle(fecha, CULTIVOS[cultivo], FUNDOS[fundo]), fecha));
   } catch (err) {
     console.error(err);
     detalles.set(k, { error: err.message });
@@ -513,8 +542,8 @@ async function alternar(id) {
   else abiertos.add(id);
   renderTablaFicha(filasFicha());
   if (abiertos.has(id)) {
-    const [fecha, cultivo] = id.split('|');
-    await cargarDetalle(fecha, cultivo);
+    const [fecha, cultivo, fundo] = id.split('|');
+    await cargarDetalle(fecha, cultivo, fundo);
     renderTablaFicha(filasFicha());
   }
 }
@@ -527,7 +556,7 @@ async function exportarFicha() {
   boton.disabled = true;
   boton.textContent = 'Preparando…';
   try {
-    for (const r of filas) await cargarDetalle(r.fecha, r.cultivo);
+    for (const r of filas) await cargarDetalle(r.fecha, r.cultivo, r.fundo);
     const conValores = !ocultarValores;
     const suma = (lista, fn) => lista.reduce((s, r) => s + fn(r), 0);
     const cer = filas.filter((r) => r.cultivo === 'cerezas');
@@ -535,7 +564,7 @@ async function exportarFicha() {
     const titulos = ['Fecha', 'Cultivo', 'Contratista', 'Hora', 'Variedad', 'Cuartel', 'Cantidad', 'Kg neto', 'Digitador', 'Registro',
       ...(conValores ? ['Pago del día', 'Piso aplicado'] : [])];
     const cabecera = [
-      X.titulo(`Ficha del trabajador — Fundo ${FUNDO.nombre}`, titulos.length),
+      X.titulo(`Ficha del trabajador — ${GENERAL ? 'Resumen general' : `Fundo ${FUNDO.nombre}`}`, titulos.length),
       ...X.bloque([
         ['Trabajador', ficha.nombre],
         ['RUT', ficha.rut || '—'],
@@ -558,7 +587,7 @@ async function exportarFicha() {
       const entregas = Array.isArray(lista) ? lista : [];
       const kg = r2(suma(entregas, (e) => e.pesoNeto || 0));
       cuerpo.push(X.fila([
-        `${fmtFecha(r.fecha)} ${diaSemana(r.fecha)}`, NOMBRE_CULTIVO[r.cultivo], r.contratista, '', '', '',
+        `${fmtFecha(r.fecha)} ${diaSemana(r.fecha)}`, GENERAL ? `${NOMBRE_CULTIVO[r.cultivo]} · ${NOMBRE_FUNDO[r.fundo]}` : NOMBRE_CULTIVO[r.cultivo], r.contratista, '', '', '',
         { v: r.cantidad, f: X.FORMATO.entero }, { v: kg, f: X.FORMATO.kg }, '',
         `${entregas.length} ${entregas.length === 1 ? 'entrega' : 'entregas'}`,
         ...(conValores ? [{ v: Math.round(r.pago), f: X.FORMATO.pesos }, r.aplicaPiso ? 'Sí' : 'No'] : []),
@@ -569,7 +598,7 @@ async function exportarFicha() {
         e.id != null ? String(e.id) : '', ...(conValores ? ['', ''] : []),
       ], { zebra: i % 2 === 1, estilo: { textColor: '#3d434b' } })));
     }
-    const nombre = `ficha_${FUNDO.id}_${(ficha.rut || ficha.nombre).replace(/[^\w-]+/g, '_')}.xlsx`;
+    const nombre = `ficha_${GENERAL ? 'general' : FUNDO.id}_${(ficha.rut || ficha.nombre).replace(/[^\w-]+/g, '_')}.xlsx`;
     await X.guardar([{
       sheet: 'Ficha', data: [...cabecera, X.encabezado(titulos), ...cuerpo], stickyRowsCount: cabecera.length + 1, showGridLines: false,
       columns: X.anchos([16, 11, 26, 8, 20, 9, 10, 10, 18, 12, ...(conValores ? [14, 10] : [])]),
@@ -798,7 +827,7 @@ $('#i-tabla').addEventListener('click', (e) => {
   const x = ingresosVisibles[e.target.closest('tbody tr[data-n]')?.dataset.n];
   if (x?.t) abrirFicha(x.t);
 });
-alMenu($('#i-tabla'), 'tbody tr[data-n]', (e, tr) => {
+(GENERAL ? () => {} : alMenu)($('#i-tabla'), 'tbody tr[data-n]', (e, tr) => {
   const x = ingresosVisibles[tr.dataset.n];
   if (!x) return;
   abrirMenu(e, [
@@ -930,6 +959,7 @@ function correccionesDe(t) {
 }
 
 function renderCorrecciones() {
+  if (GENERAL) return;
   const lista = ficha.sinCosecha ? [] : correccionesDe(ficha);
   $('#ficha-correcciones').innerHTML = lista.length ? `<h3 class="ingresos-titulo">Correcciones manuales</h3>
     <table class="partes-tabla"><thead><tr><th>Fecha</th><th>Usuario</th><th>Cambios</th><th>Aplica</th><th>Planilla decía</th><th>Nota</th><th></th></tr></thead><tbody>${
@@ -957,15 +987,17 @@ $('#ficha-correcciones').addEventListener('click', async (e) => {
 // Enlace desde la ficha de Pago: /copihue/trabajadores?editar=<clave>
 function abrirDesdeEnlace() {
   const params = new URLSearchParams(location.search);
-  const clave = params.get('editar');
+  const clave = params.get('editar') || params.get('ficha');
   if (!clave) return;
-  history.replaceState(null, '', location.pathname);
+  const editar = params.has('editar') && !GENERAL;
+  params.delete('editar'); params.delete('ficha');
+  history.replaceState(null, '', location.pathname + (params.size ? `?${params}` : ''));
   const t = trabajadores.find((x) => x.clave === clave)
     || trabajadores.find((x) => x.rut && cuerpoDe(x.rut) && cuerpoDe(x.rut) === cuerpoDe(clave))
     || trabajadores.find((x) => x.origenes.has(clave));
   if (!t) { $('#t-aviso').textContent = 'No se encontró al trabajador del enlace.'; return; }
   abrirFicha(t);
-  abrirEditar();
+  if (editar) abrirEditar();
 }
 
 // ---------- Lista de contratistas para los formularios ----------
@@ -1096,7 +1128,7 @@ $('#c-tabla').addEventListener('click', (e) => {
   const c = contratistasVisibles[e.target.closest('tbody tr[data-n]')?.dataset.n];
   if (c?.trabajadores.size) verTrabajadoresDe(c);
 });
-alMenu($('#c-tabla'), 'tbody tr[data-n]', (e, tr) => {
+(GENERAL ? () => {} : alMenu)($('#c-tabla'), 'tbody tr[data-n]', (e, tr) => {
   const c = contratistasVisibles[tr.dataset.n];
   if (!c) return;
   const items = [];

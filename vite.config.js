@@ -8,8 +8,10 @@ const rutasCultivo = {
   name: 'rutas-cultivo',
   configureServer(server) {
     server.middlewares.use((req, _res, next) => {
-      if (/^\/(copihue|papelucho)\/trabajadores(\/|\?|$)/.test(req.url)) {
+      if (/^\/(copihue|papelucho|general)\/trabajadores(\/|\?|$)/.test(req.url)) {
         req.url = `/trabajadores.html${req.url.includes('?') ? req.url.slice(req.url.indexOf('?')) : ''}`;
+      } else if (/^\/general(\/|\?|$)/.test(req.url)) {
+        req.url = `/general.html${req.url.includes('?') ? req.url.slice(req.url.indexOf('?')) : ''}`;
       } else if (/^\/((copihue|papelucho)\/)?(cerezas|arandanos|manzanas|uvas)(\/|\?|$)/.test(req.url)) {
         req.url = `/app.html${req.url.includes('?') ? req.url.slice(req.url.indexOf('?')) : ''}`;
       }
@@ -26,6 +28,7 @@ export default defineConfig({
         inicio: resolve(import.meta.dirname, 'index.html'),
         app: resolve(import.meta.dirname, 'app.html'),
         trabajadores: resolve(import.meta.dirname, 'trabajadores.html'),
+        general: resolve(import.meta.dirname, 'general.html'),
       },
     },
   },

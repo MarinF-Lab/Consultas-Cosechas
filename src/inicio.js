@@ -42,6 +42,40 @@ for (const f of Object.values(FUNDOS)) {
   }
 }
 
+// Resumen general: ambos fundos juntos (solo lectura, sin valores).
+$('#fundos').insertAdjacentHTML('beforeend', `
+  <section class="fundo-seccion" data-fundo="general">
+    <h2 class="fundo-titulo">Resumen general · ambos fundos</h2>
+    <div class="cultivos">
+      <a class="cultivo trabajadores general" href="/general">
+        <svg class="icono" viewBox="0 0 64 64" aria-hidden="true">
+          <rect x="8" y="34" width="10" height="20" rx="2" fill="#6fae8c"/>
+          <rect x="22" y="22" width="10" height="32" rx="2" fill="#2e6b4f"/>
+          <rect x="36" y="28" width="10" height="26" rx="2" fill="#6fae8c"/>
+          <rect x="50" y="14" width="8" height="40" rx="2" fill="#2e6b4f"/>
+        </svg>
+        <div class="texto">
+          <h2>Dashboard general</h2>
+          <p class="detalle">Cosecha de Copihue y Papelucho juntos, por cultivo. Sin pagos ni valores.</p>
+        </div>
+        <span class="entrar">Entrar →</span>
+      </a>
+      <a class="cultivo trabajadores general" href="/general/trabajadores">
+        <svg class="icono" viewBox="0 0 64 64" aria-hidden="true">
+          <circle cx="24" cy="22" r="9" fill="#2e6b4f"/>
+          <path d="M8 50c0-10 7-17 16-17s16 7 16 17Z" fill="#2e6b4f"/>
+          <circle cx="44" cy="25" r="7.5" fill="#6fae8c"/>
+          <path d="M34 51c1-9 5-15 11-15 7 0 12 6 12 15Z" fill="#6fae8c"/>
+        </svg>
+        <div class="texto">
+          <h2>Trabajadores de ambos fundos</h2>
+          <p class="detalle">Lista unificada con la ficha de cada persona. Solo lectura, sin valores.</p>
+        </div>
+        <span class="entrar">Entrar →</span>
+      </a>
+    </div>
+  </section>`);
+
 alCambiarSesion((usuario) => {
   $('#vista-login').hidden = !!usuario;
   $('#vista-inicio').hidden = !usuario;

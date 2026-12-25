@@ -7,6 +7,8 @@ import {
 import { CanvasRenderer } from 'echarts/renderers';
 import { UniversalTransition, LabelLayout } from 'echarts/features';
 import { leerStats } from './datos.js';
+// Fuente de los datos: la del fundo actual o la que entregue la página (Resumen general junta ambos fundos).
+const leer = (desde, hasta) => (ctx?.leer || leerStats)(desde, hasta);
 import { SIN_ASIGNAR } from './calculo.js';
 import { CULTIVO } from './cultivo.js';
 import { iniciarDistribucion } from './distribucion.js';
@@ -115,7 +117,7 @@ export async function iniciarDashboard(contexto) {
   ctx = contexto;
   iniciarDistribucion({ alCambiarTamano: (id) => { if (id === 'cuarteles') ajustarRelleno(); } });
   if (!filtro.desde) {
-    const todos = await leerStats();
+    const todos = await leer();
     temporada = todos.map((d) => d.fecha);
     filtro.desde = temporada[0] || new Date().toISOString().slice(0, 10);
     filtro.hasta = temporada[temporada.length - 1] || filtro.desde;
@@ -126,11 +128,18 @@ export async function iniciarDashboard(contexto) {
   await recargar();
 }
 
+/** Cambió la fuente de datos (p. ej. el fundo en el Resumen general): relee la temporada y mantiene el rango si sigue dentro. */
+export async function cambiarFuente() {
+  if (!ctx) return;
+  temporada = (await leer()).map((d) => d.fecha);
+  await recargar();
+}
+
 /** Tras importar datos (Pesaje): si se estaba viendo hasta el último día, se extiende al nuevo último. */
 export async function actualizarTemporada() {
   if (!ctx) return;
   const anteriorFin = temporada[temporada.length - 1];
-  temporada = (await leerStats()).map((d) => d.fecha);
+  temporada = (await leer()).map((d) => d.fecha);
   const fin = temporada[temporada.length - 1];
   if (fin && (!anteriorFin || filtro.hasta === anteriorFin) && fin > filtro.hasta) {
     if (filtro.desde === anteriorFin) filtro.desde = fin; // vista "último día"
@@ -152,7 +161,7 @@ function conectarControles() {
   $('#d-contratista').addEventListener('change', (e) => { filtro.contratista = e.target.value; render(); });
   $('#d-variedad').addEventListener('change', (e) => { filtro.variedad = e.target.value; render(); });
   document.querySelectorAll('[data-rango]').forEach((b) => b.addEventListener('click', async () => {
-    const todos = await leerStats();
+    const todos = await leer();
     temporada = todos.map((d) => d.fecha);
     const ultimo = temporada[temporada.length - 1] || new Date().toISOString().slice(0, 10);
     const r = b.dataset.rango;
@@ -175,9 +184,9 @@ async function recargar() {
   $('#d-estado').textContent = 'Cargando datos…';
   const largo = Math.round((new Date(filtro.hasta) - new Date(filtro.desde)) / 864e5) + 1;
   const [actual, previo, todos] = await Promise.all([
-    leerStats(filtro.desde, filtro.hasta),
-    leerStats(sumarDias(filtro.desde, -largo), sumarDias(filtro.desde, -1)),
-    temporada.length ? null : leerStats(),
+    leer(filtro.desde, filtro.hasta),
+    leer(sumarDias(filtro.desde, -largo), sumarDias(filtro.desde, -1)),
+    temporada.length ? null : leer(),
   ]);
   if (todos) temporada = todos.map((d) => d.fecha);
   dias = actual;

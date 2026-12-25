@@ -130,7 +130,7 @@ export const cultivosDe = (fundo) => Object.values(CULTIVOS).filter((c) => !c.fu
 // mismas con el prefijo "papelucho_", sin compartir ningún dato.
 export const FUNDOS = {
   copihue: { id: 'copihue', nombre: 'Copihue', prefijo: '', trabajadores: true },
-  papelucho: { id: 'papelucho', nombre: 'Papelucho', prefijo: 'papelucho_' },
+  papelucho: { id: 'papelucho', nombre: 'Papelucho', prefijo: 'papelucho_', trabajadores: true },
 };
 
 // Rutas: /{fundo}/{cultivo}. Las antiguas /cerezas y /arandanos son de Copihue.
@@ -145,6 +145,8 @@ function rutaActual() {
 }
 
 const RUTA = rutaActual();
+/** Resumen general: ambos fundos juntos, solo lectura y sin valores. */
+export const GENERAL = location.pathname.split('/')[1] === 'general';
 export const CULTIVO = RUTA.cultivo;
 export const FUNDO = RUTA.fundo;
 

@@ -12,7 +12,7 @@ Publicada en: **https://consultas-cosechas.web.app**
   El SGA trae una fila por trabajador con su parte del bin (Peso Neto = parte × 370 kg); la parte se
   calcula como Peso Neto ÷ 370 ajustada a una fracción exacta (`parteDeBin`), así 1/3 de bin a $10.000
   paga $3.333,33. La ficha muestra la cuadrilla (columna C#). Trabajadores aún no incluye estos cultivos.
-- `/copihue/trabajadores` — todos los trabajadores registrados en Copihue (cerezas y arándanos):
+- `/{fundo}/trabajadores` — todos los trabajadores registrados en el fundo (cerezas y arándanos); Copihue y Papelucho, cada uno con sus propias correcciones y pulseras:
   RUT, nombre, contratistas, cultivo y ficha detallada por contratista y día, con entregas y Excel.
   Los valores en pesos van ocultos por defecto. En Chrome para Android aparece **Escanear pulsera**:
   lee el RUT escrito en la pulsera NFC y abre la ficha, o avisa si ese RUT no está registrado.
@@ -117,6 +117,17 @@ quedan fijas arriba (`scroll-state(stuck: top)`).
 - Pago del día = Σ unidades × tarifa aplicable (kilos con 2 decimales en arándanos).
 - Si la fecha tiene **piso**, cada trabajador recibe como mínimo ese monto ese día.
 - En un rango de fechas el piso se evalúa día a día y luego se suma.
+- `/general` — **Resumen general** (ambos fundos, solo lectura y **sin pagos ni valores**): el mismo
+  Dashboard con los datos de Copihue y Papelucho juntos. Filtros de **Cultivo** (cambia la dirección:
+  `/general?cultivo=arandanos`) y **Fundo** (Ambos, Copihue o Papelucho; se recuerda). Con ambos fundos, los
+  cuarteles llevan el nombre del fundo delante. Clic en un trabajador del Top 15 abre su ficha general.
+- `/general/trabajadores` — lista unificada de los trabajadores de ambos fundos (por RUT), con columna y
+  filtro **Fundo** e indicadores En Copihue / En Papelucho / En ambos fundos. La ficha muestra sus días y
+  entregas en los dos fundos. Aplica las correcciones y pulseras de cada fundo, pero no permite editar,
+  eliminar ni ver valores (sin menús, sin Registros de ingreso ni Historial).
+
+Celular: campos y selectores sin ancho mínimo y pestañas en una fila deslizable, para que la página no
+se corra de lado.
 
 ## Datos (Firestore)
 Copihue: cerezas usa `config`, `dias`, `cargas`; arándanos usa las mismas colecciones con prefijo `arandanos_`.
@@ -126,7 +137,8 @@ Papelucho: las mismas colecciones con el prefijo `papelucho_` delante (`papeluch
 - `dias/{AAAA-MM-DD}`: resumen del día por contratista/trabajador/variedad.
 - `dias/{fecha}/lotes/{000}`: detalle completo en bloques de 500 filas.
 - `cargas/{AAAA-MM-DD}`: metadatos livianos y `stats` para el dashboard.
-- `enrolamientos`: grabaciones de pulseras de la app Enrolamiento.
+- `enrolamientos`: grabaciones de pulseras de la app Enrolamiento. Papelucho: `papelucho_enrolamientos` y `papelucho_correcciones`
+  (la app Enrolamiento graba por ahora solo en `enrolamientos`, Copihue).
 - `correcciones`: correcciones manuales {claveOrigen, cambios {rut, nombre, contratista}, desde, hasta,
   nota, usuario, creado}; se aplican al leer los días (`src/ajustes.js`).
 

@@ -16,20 +16,20 @@ import {
 } from 'firebase/firestore';
 import { db } from './firebase.js';
 import { resumirDia, calcularStats } from './calculo.js';
-import { col, CULTIVO } from './cultivo.js';
-import { iniciarAjustes, ajustarResumen } from './ajustes.js';
+import { col, CULTIVO, FUNDO } from './cultivo.js';
+import { ajustesDe } from './ajustes.js';
 
 const TAM_LOTE = 500;
 const MAX_OPS_BATCH = 450;
 const refConfig = doc(db, col('config'), 'general');
-const refConfigDe = (cultivo) => doc(db, col('config', cultivo), 'general');
+const refConfigDe = (cultivo, fundo = FUNDO) => doc(db, col('config', cultivo, fundo), 'general');
 const idLote = (n) => String(n).padStart(3, '0');
 
 // Feriados de Chile en la temporada 2026-2027 (editables en Configuración).
 const FERIADOS_INICIALES = ['2026-12-08', '2026-12-25', '2027-01-01', '2027-03-26', '2027-03-27'];
 
-export async function leerConfig(cultivo = CULTIVO) {
-  const snap = await getDoc(refConfigDe(cultivo));
+export async function leerConfig(cultivo = CULTIVO, fundo = FUNDO) {
+  const snap = await getDoc(refConfigDe(cultivo, fundo));
   const data = snap.exists() ? snap.data() : {};
   return {
     variedades: data.variedades || [],
@@ -120,8 +120,8 @@ async function escribirDia(fecha, todos, archivos, lotesPrevios = 0) {
   await batch.commit();
 }
 
-export async function leerDetalle(fecha, cultivo = CULTIVO) {
-  const snap = await getDocs(collection(db, col('dias', cultivo), fecha, 'lotes'));
+export async function leerDetalle(fecha, cultivo = CULTIVO, fundo = FUNDO) {
+  const snap = await getDocs(collection(db, col('dias', cultivo, fundo), fecha, 'lotes'));
   return snap.docs.flatMap((d) => d.data().filas.map((x) => expandir(fecha, x)));
 }
 
@@ -271,9 +271,10 @@ export async function fechasCargadas(desde, hasta, cultivo = CULTIVO) {
  * `resumen` trae aplicadas las correcciones de Trabajadores y el contratista de las pulseras;
  * `resumenPlanilla` es el original del SGA.
  */
-export async function leerDias(desde, hasta, cultivo = CULTIVO) {
+export async function leerDias(desde, hasta, cultivo = CULTIVO, fundo = FUNDO) {
+  const { iniciarAjustes, ajustarResumen } = ajustesDe(fundo);
   const q = query(
-    collection(db, col('dias', cultivo)),
+    collection(db, col('dias', cultivo, fundo)),
     where(documentId(), '>=', desde),
     where(documentId(), '<=', hasta),
   );
@@ -289,15 +290,15 @@ export async function leerDias(desde, hasta, cultivo = CULTIVO) {
  * Si un día se cargó con una versión anterior (sin stats o sin el resumen por
  * cuartel), se calculan desde el detalle y se guardan para la próxima vez.
  */
-export async function leerStats(desde, hasta) {
+export async function leerStats(desde, hasta, fundo = FUNDO) {
   const filtros = [];
   if (desde) filtros.push(where('fecha', '>=', desde));
   if (hasta) filtros.push(where('fecha', '<=', hasta));
-  const snap = await getDocs(query(collection(db, col('cargas')), ...filtros));
+  const snap = await getDocs(query(collection(db, col('cargas', CULTIVO, fundo)), ...filtros));
   const dias = snap.docs.map((d) => d.data());
   for (const d of dias.filter((x) => !x.stats?.cuar)) {
-    d.stats = calcularStats(await leerDetalle(d.fecha));
-    await setDoc(doc(db, col('cargas'), d.fecha), { stats: d.stats }, { merge: true });
+    d.stats = calcularStats(await leerDetalle(d.fecha, CULTIVO, fundo));
+    await setDoc(doc(db, col('cargas', CULTIVO, fundo), d.fecha), { stats: d.stats }, { merge: true });
   }
   return dias.sort((a, b) => a.fecha.localeCompare(b.fecha));
 }

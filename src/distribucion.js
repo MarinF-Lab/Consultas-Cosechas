@@ -3,7 +3,7 @@
 // Modo edición: arrastrar ⠿ a un espacio libre (o sobre otro gráfico para intercambiarlos),
 // la esquina cambia ancho y alto, y cada tarjeta tiene botones de ancho, alto y mover.
 // Se guarda en el navegador, por fundo y cultivo. En pantallas angostas va todo en una columna.
-import { CULTIVO, FUNDO } from './cultivo.js';
+import { CULTIVO, FUNDO, GENERAL } from './cultivo.js';
 
 export const COLS = 48;
 const FILA = 10;          // alto de una fila de la grilla (px)
@@ -24,7 +24,7 @@ const POR_DEFECTO = [
   { id: 'hora', x: 0, y: filasDe(362) + filasDe(262), w: 48, h: filasDe(312) },
 ];
 const ANCHOS = [[12, '1/4'], [16, '1/3'], [24, '1/2'], [32, '2/3'], [36, '3/4'], [48, 'Completo']];
-const CLAVE = `dash-libre-${FUNDO.id}-${CULTIVO.id}`;
+const CLAVE = `dash-libre-${GENERAL ? 'general' : FUNDO.id}-${CULTIVO.id}`;
 
 const $ = (s) => document.querySelector(s);
 let grid;
